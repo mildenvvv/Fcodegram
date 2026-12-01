@@ -88,6 +88,18 @@ def repack(base_ipa: Path, out_ipa: Path, dylib: Path | None, icon_png: Path | N
                 alt_bid = pl.pop("ALTBundleIdentifier", None)
                 if alt_bid:
                     pl["CFBundleIdentifier"] = alt_bid
+                # Switch default primary icon from bear -> sleek dark Telegram paper plane (BlackClassicIcon)
+                if icon_png is None and isinstance(pl.get("CFBundleIcons"), dict):
+                    pl["CFBundleIcons"]["CFBundlePrimaryIcon"] = {
+                        "CFBundleIconFiles": [
+                            "BlackClassicIcon",
+                            "BlackClassicIconIpad",
+                            "BlackClassicIconLargeIpad",
+                            "BlackClassicNotificationIcon",
+                        ]
+                    }
+                    if isinstance(pl.get("CFBundleIcons~ipad"), dict):
+                        pl["CFBundleIcons~ipad"]["CFBundlePrimaryIcon"] = pl["CFBundleIcons"]["CFBundlePrimaryIcon"]
                 data = plistlib.dumps(pl, fmt=plistlib.FMT_BINARY)
             elif name == "Payload/Telegram.app/Telegram" and dylib and dylib.exists():
                 data = inject_lc_load_dylib(data, dylib_load)

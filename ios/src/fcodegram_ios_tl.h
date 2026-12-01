@@ -41,7 +41,6 @@ typedef struct {
     // Gifts (old hidden limited gifts intentionally excluded so official new gifts always appear)
     bool gift_slug_render;
     bool gift_search_sort;
-    int32_t gift_multi_count; // 1, 2, 5, 10 or custom
 
     // Appearance & Optimizations
     bool benzinogram_oled_theme;

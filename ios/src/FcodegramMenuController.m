@@ -267,12 +267,10 @@ static void fc_style_nav(UINavigationController *nav) {
             ]},
         ];
     } else if ([_secId isEqualToString:@"gifts"]) {
-        NSString *multVal = [NSString stringWithFormat:@"%dx", _cfg.gift_multi_count > 0 ? _cfg.gift_multi_count : 1];
         _groups = @[
             @{@"header": @"GIFTS TOOLS", @"footer": @"Старые неработающие лимитированные подарки отключены — все новые официальные подарки Telegram отображаются без изменений.", @"rows": @[
                 @{@"title": @"Gift Slug Renderer", @"sub": @"t.me/nft/<Slug>-<Num> · gift PlushPepe-1", @"icon": @"gift", @"key": @"gift_slug_render", @"type": @"switch", @"val": @(_cfg.gift_slug_render)},
-                @{@"title": @"Profile Gift Search & Sort", @"sub": @"Поиск и сортировка подарков в профиле", @"icon": @"magnifyingglass", @"key": @"gift_search_sort", @"type": @"switch", @"val": @(_cfg.gift_search_sort)},
-                @{@"title": @"Multi-Send Multiplier", @"sub": multVal, @"icon": @"square.grid.2x2", @"key": @"gift_multi_count", @"type": @"action"},
+                @{@"title": @"Profile Gift Search & Sort", @"sub": @"Поиск и сортировка подарков на экране профиля", @"icon": @"magnifyingglass", @"key": @"gift_search_sort", @"type": @"switch", @"val": @(_cfg.gift_search_sort)},
             ]},
         ];
     } else if ([_secId isEqualToString:@"appearance"]) {
@@ -404,35 +402,6 @@ static void fc_style_nav(UINavigationController *nav) {
             [self reloadGroups];
         }]];
         [self presentViewController:ac animated:YES completion:nil];
-    } else if ([key isEqualToString:@"gift_multi_count"]) {
-        UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Multi-Send Multiplier"
-                                                                       message:@"Количество подарков за отправку"
-                                                                preferredStyle:UIAlertControllerStyleActionSheet];
-        NSArray<NSNumber *> *opts = @[@1, @2, @5, @10];
-        for (NSNumber *n in opts) {
-            NSString *lbl = [NSString stringWithFormat:@"%dx%@", n.intValue, (self->_cfg.gift_multi_count == n.intValue ? @"  ✓" : @"")];
-            [sheet addAction:[UIAlertAction actionWithTitle:lbl style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-                self->_cfg.gift_multi_count = n.intValue;
-                fcodegram_save_config(&self->_cfg);
-                [self reloadGroups];
-            }]];
-        }
-        [sheet addAction:[UIAlertAction actionWithTitle:@"Custom..." style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-            UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"Custom Multiplier" message:@"Введи число (1–100)" preferredStyle:UIAlertControllerStyleAlert];
-            [ac addTextFieldWithConfigurationHandler:^(UITextField *tf) { tf.keyboardType = UIKeyboardTypeNumberPad; }];
-            [ac addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];
-            [ac addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *ok) {
-                int v = [ac.textFields.firstObject.text intValue];
-                if (v >= 1 && v <= 100) {
-                    self->_cfg.gift_multi_count = v;
-                    fcodegram_save_config(&self->_cfg);
-                    [self reloadGroups];
-                }
-            }]];
-            [self presentViewController:ac animated:YES completion:nil];
-        }]];
-        [sheet addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];
-        [self presentViewController:sheet animated:YES completion:nil];
     } else if ([key isEqualToString:@"reset"]) {
         fc_config_set_defaults(&_cfg);
         fcodegram_save_config(&_cfg);
@@ -491,7 +460,7 @@ static void fc_style_nav(UINavigationController *nav) {
 
     UILabel *verLbl = [[UILabel alloc] init];
     verLbl.translatesAutoresizingMaskIntoConstraints = NO;
-    verLbl.text = @"13.2 (2.0)";
+    verLbl.text = @"13.2 (2.1)";
     verLbl.textColor = fc_sub_color();
     verLbl.font = [UIFont systemFontOfSize:14 weight:UIFontWeightRegular];
     verLbl.textAlignment = NSTextAlignmentCenter;
@@ -558,7 +527,9 @@ static UIViewController *fc_top_vc(void) {
     for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
         if (![scene isKindOfClass:[UIWindowScene class]]) continue;
         for (UIWindow *w in ((UIWindowScene *)scene).windows) {
-            if (w.isKeyWindow) { keyWin = w; break; }
+            NSString *cls = NSStringFromClass([w class]);
+            if ([cls containsString:@"Keyboard"] || [cls containsString:@"Effects"]) continue;
+            if (!w.hidden && w.rootViewController != nil) { keyWin = w; break; }
         }
         if (keyWin) break;
     }

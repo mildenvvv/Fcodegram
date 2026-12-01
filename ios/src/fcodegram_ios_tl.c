@@ -83,9 +83,8 @@ void fc_config_set_defaults(FcodegramConfig *cfg) {
     cfg->strip_noforwards       = true;
     cfg->gift_slug_render       = true;
     cfg->gift_search_sort       = true;
-    cfg->gift_multi_count       = 1;
     cfg->benzinogram_oled_theme = true;
-    cfg->hide_birthdays         = true;
+    cfg->hide_birthdays         = false;
     cfg->disable_ads_telegram   = true;
     cfg->disable_ads_proxy      = true;
     cfg->rename_missedgram      = true;
@@ -103,7 +102,6 @@ void fc_config_update(const FcodegramConfig *cfg) {
     g_cfg = *cfg;
     if (g_cfg.shadow_ban_count < 0) g_cfg.shadow_ban_count = 0;
     if (g_cfg.shadow_ban_count > FC_MAX_SHADOW_BAN_IDS) g_cfg.shadow_ban_count = FC_MAX_SHADOW_BAN_IDS;
-    if (g_cfg.gift_multi_count < 1) g_cfg.gift_multi_count = 1;
     g_cfg_initialized = true;
 }
 
