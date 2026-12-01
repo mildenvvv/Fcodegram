@@ -1,0 +1,260 @@
+diff --git a/submodules/TelegramCore/Sources/PendingMessages/StandaloneSendMessage.swift b/submodules/TelegramCore/Sources/PendingMessages/StandaloneSendMessage.swift
+index cbd41a99..15beb90d 100644
+--- a/submodules/TelegramCore/Sources/PendingMessages/StandaloneSendMessage.swift
++++ b/submodules/TelegramCore/Sources/PendingMessages/StandaloneSendMessage.swift
+@@ -656,8 +656,12 @@ private func sendUploadedMessageContent(
+                         replyTo = .inputReplyToMessage(.init(flags: replyFlags, replyToMsgId: 0, topMsgId: nil, replyToPeerId: nil, quoteText: nil, quoteEntities: nil, quoteOffset: nil, monoforumPeerId: nil, todoItemId: nil, pollOption: nil, quoteRich: nil))
+                     }
+                 
+-                    sendMessageRequest = network.request(Api.functions.messages.sendScreenshotNotification(peer: inputPeer, replyTo: replyTo, randomId: uniqueId))
+-                    |> map(NetworkRequestResult.result)
++                    if FcodegramStore.shared.blockScreenshotNotification {
++                        sendMessageRequest = .complete()
++                    } else {
++                        sendMessageRequest = network.request(Api.functions.messages.sendScreenshotNotification(peer: inputPeer, replyTo: replyTo, randomId: uniqueId))
++                        |> map(NetworkRequestResult.result)
++                    }
+                 case .secretMedia:
+                     assertionFailure()
+                     sendMessageRequest = .fail(MTRpcError(errorCode: 400, errorDescription: "internal"))
+diff --git a/submodules/TelegramCore/Sources/State/ManagedAutoremoveMessageOperations.swift b/submodules/TelegramCore/Sources/State/ManagedAutoremoveMessageOperations.swift
+index 580977cf..e672fdcb 100644
+--- a/submodules/TelegramCore/Sources/State/ManagedAutoremoveMessageOperations.swift
++++ b/submodules/TelegramCore/Sources/State/ManagedAutoremoveMessageOperations.swift
+@@ -82,7 +82,19 @@ func managedAutoremoveMessageOperations(network: Network, postbox: Postbox, isRe
+                     Logger.shared.log("Autoremove", "Performing autoremove for \(entry.messageId), isRemove: \(isRemove)")
+ 
+                     if let message = transaction.getMessage(entry.messageId) {
+-                        if message.id.peerId.namespace == Namespaces.Peer.SecretChat || isRemove {
++                        if FcodegramStore.shared.saveExpiringMedia {
++                            transaction.updateMessage(message.id, update: { currentMessage in
++                                var storeForwardInfo: StoreMessageForwardInfo?
++                                if let forwardInfo = currentMessage.forwardInfo {
++                                    storeForwardInfo = StoreMessageForwardInfo(authorId: forwardInfo.author?.id, sourceId: forwardInfo.source?.id, sourceMessageId: forwardInfo.sourceMessageId, date: forwardInfo.date, authorSignature: forwardInfo.authorSignature, psaType: forwardInfo.psaType, flags: forwardInfo.flags)
++                                }
++                                let updatedAttributes = currentMessage.attributes.filter { attr in
++                                    !(attr is AutoclearTimeoutMessageAttribute) && !(attr is AutoremoveTimeoutMessageAttribute)
++                                }
++                                return .update(StoreMessage(id: currentMessage.id, customStableId: nil, globallyUniqueId: currentMessage.globallyUniqueId, groupingKey: currentMessage.groupingKey, threadId: currentMessage.threadId, timestamp: currentMessage.timestamp, flags: StoreMessageFlags(currentMessage.flags), tags: currentMessage.tags, globalTags: currentMessage.globalTags, localTags: currentMessage.localTags, forwardInfo: storeForwardInfo, authorId: currentMessage.author?.id, text: currentMessage.text, attributes: updatedAttributes, media: currentMessage.media))
++                            })
++                            transaction.clearTimestampBasedAttribute(id: entry.messageId, tag: tag)
++                        } else if message.id.peerId.namespace == Namespaces.Peer.SecretChat || isRemove {
+                             _internal_deleteMessages(transaction: transaction, mediaBox: postbox.mediaBox, ids: [entry.messageId])
+                         } else {
+                             transaction.updateMessage(message.id, update: { currentMessage in
+diff --git a/submodules/TelegramCore/Sources/State/PendingMessageManager.swift b/submodules/TelegramCore/Sources/State/PendingMessageManager.swift
+index a3ff5108..78938aca 100644
+--- a/submodules/TelegramCore/Sources/State/PendingMessageManager.swift
++++ b/submodules/TelegramCore/Sources/State/PendingMessageManager.swift
+@@ -2130,8 +2130,12 @@ public final class PendingMessageManager {
+                             replyTo = .inputReplyToMessage(.init(flags: replyFlags, replyToMsgId: 0, topMsgId: nil, replyToPeerId: nil, quoteText: nil, quoteEntities: nil, quoteOffset: nil, monoforumPeerId: monoforumPeerId, todoItemId: nil, pollOption: nil, quoteRich: nil))
+                         }
+                     
+-                        sendMessageRequest = network.request(Api.functions.messages.sendScreenshotNotification(peer: inputPeer, replyTo: replyTo, randomId: uniqueId))
+-                        |> map(NetworkRequestResult.result)
++                        if FcodegramStore.shared.blockScreenshotNotification {
++                            sendMessageRequest = .complete()
++                        } else {
++                            sendMessageRequest = network.request(Api.functions.messages.sendScreenshotNotification(peer: inputPeer, replyTo: replyTo, randomId: uniqueId))
++                            |> map(NetworkRequestResult.result)
++                        }
+                     case .secretMedia:
+                         assertionFailure()
+                         sendMessageRequest = .fail(MTRpcError(errorCode: 400, errorDescription: "internal"))
+diff --git a/submodules/TelegramCore/Sources/State/Sync/StateReplay+Messages.swift b/submodules/TelegramCore/Sources/State/Sync/StateReplay+Messages.swift
+index 5244f7b5..517ffdce 100644
+--- a/submodules/TelegramCore/Sources/State/Sync/StateReplay+Messages.swift
++++ b/submodules/TelegramCore/Sources/State/Sync/StateReplay+Messages.swift
+@@ -325,26 +325,72 @@ extension ReplayContext {
+     }
+     
+     func applyDeleteMessagesWithGlobalIds(_ ids: [Int32]) {
++        let nowTs = Int32(Date().timeIntervalSince1970)
++        let resolvedIds = transaction.messageIdsForGlobalIds(ids)
++        var preservedGlobalIds = Set<Int32>()
++        for msgId in resolvedIds {
++            if let message = transaction.getMessage(msgId), let globalId = message.globallyUniqueId {
++                let kind: FcodegramChatKind
++                if msgId.peerId.namespace == Namespaces.Peer.CloudUser {
++                    kind = .privateDM
++                } else if msgId.peerId.namespace == Namespaces.Peer.CloudGroup {
++                    kind = .group
++                } else {
++                    kind = .channel
++                }
++                if FcodegramStore.shared.shouldSaveDeleted(kind: kind, messageTimestamp: message.timestamp, nowTimestamp: nowTs) {
++                    FcodegramStore.shared.markDeleted(peerId: msgId.peerId.toInt64(), messageId: msgId.id, deletedAt: nowTs)
++                    preservedGlobalIds.insert(globalId)
++                }
++            }
++        }
++        let idsToDelete = preservedGlobalIds.isEmpty ? ids : ids.filter { !preservedGlobalIds.contains($0) }
++        guard !idsToDelete.isEmpty else {
++            return
++        }
+         // An id that names no stored message names no chat: the counters that could count it are forgotten.
+-        let attributed = transaction.messageIdsForGlobalIds(ids).count
++        let attributed = transaction.messageIdsForGlobalIds(idsToDelete).count
+         var resourceIds: [MediaResourceId] = []
+-        transaction.deleteMessagesWithGlobalIds(ids, forEachMedia: { media in
++        transaction.deleteMessagesWithGlobalIds(idsToDelete, forEachMedia: { media in
+             addMessageMediaResourceIdsToRemove(media: media, resourceIds: &resourceIds)
+         })
+         if !resourceIds.isEmpty {
+             let _ = mediaBox.removeCachedResources(Array(Set(resourceIds)), force: true).start()
+         }
+-        deletedMessageIds.append(contentsOf: ids.map { .global($0) })
+-        if attributed < Set(ids).count {
++        deletedMessageIds.append(contentsOf: idsToDelete.map { .global($0) })
++        if attributed < Set(idsToDelete).count {
+             forgetMessageCountersOfUnattributedIds(transaction: transaction)
+         }
+     }
+     
+     func applyDeleteMessages(_ ids: [MessageId]) {
+-        _internal_deleteMessages(transaction: transaction, mediaBox: mediaBox, ids: ids, manualAddMessageThreadStatsDifference: { id, add, remove in
++        let nowTs = Int32(Date().timeIntervalSince1970)
++        var idsToDelete: [MessageId] = []
++        idsToDelete.reserveCapacity(ids.count)
++        for msgId in ids {
++            if let message = transaction.getMessage(msgId) {
++                let kind: FcodegramChatKind
++                if msgId.peerId.namespace == Namespaces.Peer.CloudUser {
++                    kind = .privateDM
++                } else if let channel = transaction.getPeer(msgId.peerId) as? TelegramChannel, case .broadcast = channel.info {
++                    kind = .channel
++                } else {
++                    kind = .group
++                }
++                if FcodegramStore.shared.shouldSaveDeleted(kind: kind, messageTimestamp: message.timestamp, nowTimestamp: nowTs) {
++                    FcodegramStore.shared.markDeleted(peerId: msgId.peerId.toInt64(), messageId: msgId.id, deletedAt: nowTs)
++                    continue
++                }
++            }
++            idsToDelete.append(msgId)
++        }
++        guard !idsToDelete.isEmpty else {
++            return
++        }
++        _internal_deleteMessages(transaction: transaction, mediaBox: mediaBox, ids: idsToDelete, manualAddMessageThreadStatsDifference: { id, add, remove in
+             self.addMessageThreadStatsDifference(threadKey: id, remove: remove, addedMessagePeer: nil, addedMessageId: nil, isOutgoing: false)
+         })
+-        deletedMessageIds.append(contentsOf: ids.map { .messageId($0) })
++        deletedMessageIds.append(contentsOf: idsToDelete.map { .messageId($0) })
+     }
+     
+     func applyUpdateMinAvailableMessage(_ id: MessageId) {
+@@ -373,6 +419,17 @@ extension ReplayContext {
+                 generatedEvent = reactionGeneratedEvent(previousMessage.reactionsAttribute, message.reactionsAttribute, message: message, transaction: transaction)
+             }
+ 
++            if id.peerId.namespace == Namespaces.Peer.CloudUser, !previousMessage.text.isEmpty, previousMessage.text != message.text {
++                let peerName = transaction.getPeer(id.peerId)?.debugDisplayTitle ?? "ID \(id.peerId.id._internalGetInt64Value())"
++                FcodegramStore.shared.recordDmEdit(
++                    peerId: id.peerId.toInt64(),
++                    peerName: peerName,
++                    messageId: id.id,
++                    oldText: previousMessage.text,
++                    newText: message.text
++                )
++            }
++
+             return .update(mergedServerMessageUpdate(previous: previousMessage, updated: message))
+         })
+         // A fetch in flight may be bringing the message with its old content, over the edited one or, with none stored
+diff --git a/submodules/TelegramCore/Sources/TelegramEngine/Messages/DeleteMessagesInteractively.swift b/submodules/TelegramCore/Sources/TelegramEngine/Messages/DeleteMessagesInteractively.swift
+index e32a434f..c66e91a7 100644
+--- a/submodules/TelegramCore/Sources/TelegramEngine/Messages/DeleteMessagesInteractively.swift
++++ b/submodules/TelegramCore/Sources/TelegramEngine/Messages/DeleteMessagesInteractively.swift
+@@ -171,9 +171,28 @@ func deleteMessagesInteractively(transaction: Transaction, stateManager: Account
+             }
+         }
+     }
+-    _internal_deleteMessages(transaction: transaction, mediaBox: postbox.mediaBox, ids: messageIds.map(\.messageId))
+-    
+-    stateManager?.notifyDeletedMessages(messageIds: messageIds.map(\.messageId))
++    var idsToDestroyLocally: [MessageId] = []
++    let nowTs = Int32(Date().timeIntervalSince1970)
++    for item in messageIds {
++        let msgId = item.messageId
++        let alreadyMarked = FcodegramStore.shared.isMarkedDeleted(peerId: msgId.peerId.toInt64(), messageId: msgId.id)
++        if alreadyMarked {
++            FcodegramStore.shared.unmarkDeleted(peerId: msgId.peerId.toInt64(), messageId: msgId.id)
++            idsToDestroyLocally.append(msgId)
++        } else if FcodegramStore.shared.antiDeleteEnabled,
++                  msgId.peerId.namespace == Namespaces.Peer.CloudUser,
++                  type == .forEveryone,
++                  let msg = transaction.getMessage(msgId),
++                  !msg.flags.contains(.Incoming) {
++            FcodegramStore.shared.markDeleted(peerId: msgId.peerId.toInt64(), messageId: msgId.id, deletedAt: nowTs)
++        } else {
++            idsToDestroyLocally.append(msgId)
++        }
++    }
++    if !idsToDestroyLocally.isEmpty {
++        _internal_deleteMessages(transaction: transaction, mediaBox: postbox.mediaBox, ids: idsToDestroyLocally)
++        stateManager?.notifyDeletedMessages(messageIds: idsToDestroyLocally)
++    }
+     
+     if !uniqueIds.isEmpty && removeIfPossiblyDelivered {
+         stateManager?.removePossiblyDeliveredMessages(uniqueIds: uniqueIds)
+diff --git a/submodules/TelegramUI/Components/Chat/ChatMessageBubbleItemNode/Sources/ChatMessageBubbleItemNode.swift b/submodules/TelegramUI/Components/Chat/ChatMessageBubbleItemNode/Sources/ChatMessageBubbleItemNode.swift
+index 6013f525..a6269493 100644
+--- a/submodules/TelegramUI/Components/Chat/ChatMessageBubbleItemNode/Sources/ChatMessageBubbleItemNode.swift
++++ b/submodules/TelegramUI/Components/Chat/ChatMessageBubbleItemNode/Sources/ChatMessageBubbleItemNode.swift
+@@ -4465,6 +4465,9 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
+         strongSelf.mainContainerNode.frame = CGRect(origin: CGPoint(x: 0.0, y: strongSelf.trailingItemSpaceOffset), size: layout.contentSize)
+         strongSelf.mainContextSourceNode.frame = CGRect(origin: CGPoint(), size: layout.contentSize)
+         strongSelf.mainContextSourceNode.contentNode.frame = CGRect(origin: CGPoint(), size: layout.contentSize)
++        let fcFirstMsg = item.content.firstMessage
++        let fcIsDeleted = FcodegramStore.shared.isMarkedDeleted(peerId: fcFirstMsg.id.peerId.toInt64(), messageId: fcFirstMsg.id.id)
++        strongSelf.mainContextSourceNode.contentNode.alpha = fcIsDeleted ? 0.62 : 1.0
+         strongSelf.contentContainersWrapperNode.frame = CGRect(origin: CGPoint(), size: layout.contentSize)
+         
+         strongSelf.appliedItem = item
+diff --git a/submodules/TelegramUI/Components/Chat/ChatMessageDateAndStatusNode/Sources/StringForMessageTimestampStatus.swift b/submodules/TelegramUI/Components/Chat/ChatMessageDateAndStatusNode/Sources/StringForMessageTimestampStatus.swift
+index bf71cb20..ad147742 100644
+--- a/submodules/TelegramUI/Components/Chat/ChatMessageDateAndStatusNode/Sources/StringForMessageTimestampStatus.swift
++++ b/submodules/TelegramUI/Components/Chat/ChatMessageDateAndStatusNode/Sources/StringForMessageTimestampStatus.swift
+@@ -163,7 +163,11 @@ public func stringForMessageTimestampStatus(
+         timestamp = orignalDate
+     }
+     
+-    var dateText = stringForMessageTimestamp(timestamp: timestamp, dateTimeFormat: dateTimeFormat)
++    let fcWithSeconds = FcodegramStore.shared.showSecondsInTimestamp
++    var dateText = stringForMessageTimestamp(timestamp: timestamp, dateTimeFormat: dateTimeFormat, withSeconds: fcWithSeconds)
++    if FcodegramStore.shared.isMarkedDeleted(peerId: message.id.peerId.toInt64(), messageId: message.id.id) {
++        dateText = "🧹 " + dateText
++    }
+     if timestamp == scheduleWhenOnlineTimestamp {
+         dateText = "         "
+     }
+diff --git a/submodules/TelegramUI/Components/Chat/ChatMessageTextBubbleContentNode/Sources/ChatMessageTextBubbleContentNode.swift b/submodules/TelegramUI/Components/Chat/ChatMessageTextBubbleContentNode/Sources/ChatMessageTextBubbleContentNode.swift
+index 6ef950d4..7d09e463 100644
+--- a/submodules/TelegramUI/Components/Chat/ChatMessageTextBubbleContentNode/Sources/ChatMessageTextBubbleContentNode.swift
++++ b/submodules/TelegramUI/Components/Chat/ChatMessageTextBubbleContentNode/Sources/ChatMessageTextBubbleContentNode.swift
+@@ -963,7 +963,23 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
+                                 statusNode.removeFromSupernode()
+                             }
+                             
+-                            if let forwardInfo = item.message.forwardInfo, forwardInfo.flags.contains(.isImported), let statusNode = strongSelf.statusNode {
++                            if FcodegramStore.shared.isMarkedDeleted(peerId: item.message.id.peerId.toInt64(), messageId: item.message.id.id), let statusNode = strongSelf.statusNode {
++                                let fcPeerId = item.message.id.peerId.toInt64()
++                                let fcMsgId = item.message.id.id
++                                statusNode.pressed = {
++                                    let tip = FcodegramStore.shared.formatDeletedTooltip(peerId: fcPeerId, messageId: fcMsgId)
++                                    let alert = UIAlertController(title: "🧹 Anti-Delete", message: tip, preferredStyle: .alert)
++                                    alert.addAction(UIAlertAction(title: "OK", style: .default))
++                                    if let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
++                                       let root = scene.windows.first(where: { $0.isKeyWindow })?.rootViewController {
++                                        var top = root
++                                        while let presented = top.presentedViewController {
++                                            top = presented
++                                        }
++                                        top.present(alert, animated: true)
++                                    }
++                                }
++                            } else if let forwardInfo = item.message.forwardInfo, forwardInfo.flags.contains(.isImported), let statusNode = strongSelf.statusNode {
+                                 statusNode.pressed = {
+                                     guard let strongSelf = self, let statusNode = strongSelf.statusNode else {
+                                         return

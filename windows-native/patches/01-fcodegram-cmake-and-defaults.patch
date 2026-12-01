@@ -1,0 +1,112 @@
+diff --git a/Telegram/CMakeLists.txt b/Telegram/CMakeLists.txt
+index a957cfd..cf37361 100644
+--- a/Telegram/CMakeLists.txt
++++ b/Telegram/CMakeLists.txt
+@@ -255,6 +255,10 @@ set(ayugram_files
+ 
+         info/profile/info_profile_music_button.cpp
+         info/profile/info_profile_music_button.h
++
++        fcodegram/fcodegram_rules.h
++        fcodegram/fcodegram_desktop.h
++        fcodegram/fcodegram_desktop.cpp
+ )
+ 
+ if (NOT DESKTOP_APP_DISABLE_SWIFT6)
+diff --git a/Telegram/SourceFiles/ayu/ayu_settings.h b/Telegram/SourceFiles/ayu/ayu_settings.h
+index 49e9bff..841fb78 100644
+--- a/Telegram/SourceFiles/ayu/ayu_settings.h
++++ b/Telegram/SourceFiles/ayu/ayu_settings.h
+@@ -631,7 +631,7 @@ private:
+ 	rpl::variable<bool> _filtersEnabled = false;
+ 	rpl::variable<bool> _filtersEnabledInChats = false;
+ 	rpl::variable<bool> _hideFromBlocked = false;
+-	rpl::variable<bool> _semiTransparentDeletedMessages = false;
++	rpl::variable<bool> _semiTransparentDeletedMessages = true;
+ 	rpl::variable<bool> _disableAds = true;
+ 	rpl::variable<bool> _disableStories = false;
+ 	rpl::variable<bool> _disableCustomBackgrounds = false;
+@@ -654,7 +654,7 @@ private:
+ 	rpl::variable<QString> _appIcon;
+ 	rpl::variable<bool> _simpleQuotesAndReplies = false;
+ 	rpl::variable<bool> _hideFastShare = false;
+-	rpl::variable<bool> _replaceBottomInfoWithIcons = true;
++	rpl::variable<bool> _replaceBottomInfoWithIcons = false;
+ 	rpl::variable<QString> _deletedMark = QString::fromUtf8("🧹");
+ 	rpl::variable<QString> _editedMark;
+ 	rpl::variable<bool> _unlimitedRecentStickers = false;
+@@ -697,7 +697,7 @@ private:
+ 	rpl::variable<bool> _quickAdminShortcuts = true;
+ 	rpl::variable<bool> _disableGreetingSticker = false;
+ 	rpl::variable<PeerIdDisplay> _showPeerId = PeerIdDisplay::BotApi;
+-	rpl::variable<bool> _showMessageSeconds = false;
++	rpl::variable<bool> _showMessageSeconds = true;
+ 	rpl::variable<bool> _showMessageShot = true;
+ 	rpl::variable<bool> _filterZalgo = false;
+ 	rpl::variable<bool> _stickerConfirmation = false;
+diff --git a/Telegram/SourceFiles/ayu/ui/settings/settings_main.cpp b/Telegram/SourceFiles/ayu/ui/settings/settings_main.cpp
+index a4b1e7a..d11dcf7 100644
+--- a/Telegram/SourceFiles/ayu/ui/settings/settings_main.cpp
++++ b/Telegram/SourceFiles/ayu/ui/settings/settings_main.cpp
+@@ -16,6 +16,8 @@
+ #include "ayu/ui/settings/settings_filters.h"
+ #include "ayu/ui/settings/settings_general.h"
+ #include "ayu/ui/settings/settings_other.h"
++#include "ayu/ui/settings/filters/settings_filters_list.h"
++#include "fcodegram/fcodegram_desktop.h"
+ #include "core/version.h"
+ #include "settings/settings_builder.h"
+ #include "settings/settings_common.h"
+@@ -70,7 +72,7 @@ void BuildVersionInfo(SectionBuilder &builder) {
+ 			.widget = object_ptr<Ui::FlatLabel>(
+ 				ctx.container,
+ 				rpl::single(
+-					QString("AyuGram Desktop v")
++					QString("Fcodegram Desktop v")
+ 					+ QString::fromLatin1(AppVersionStr)),
+ 				st::boxTitle),
+ 			.align = style::al_top,
+@@ -100,8 +102,29 @@ void BuildCategories(SectionBuilder &builder) {
+ 
+ 	builder.addSubsectionTitle(tr::ayu_CategoriesHeader());
+ 
++	const auto controller = builder.controller();
++	builder.addButton({
++		.id = u"fcodegram/shadowBan"_q,
++		.title = rpl::single(QString::fromUtf8("Shadow Ban (список скрытых)")),
++		.icon = { &st::menuIconStealth },
++		.onClick = [=] {
++			controller->dialogId = std::nullopt;
++			controller->showExclude = false;
++			controller->shadowBan = true;
++			controller->showSettings(AyuFiltersList::Id());
++		},
++	});
++	builder.addButton({
++		.id = u"fcodegram/dmEdits"_q,
++		.title = rpl::single(QString::fromUtf8("Последние изменения (ЛС)")),
++		.icon = { &st::menuIconEdit },
++		.onClick = [=] {
++			Fcodegram::ShowDmEditsHistoryBox(controller);
++		},
++	});
++
+ 	builder.addSectionButton({
+-		.title = rpl::single(QString("AyuGram")),
++		.title = rpl::single(QString("Fcodegram Ghost & Anti-Delete")),
+ 		.targetSection = AyuGhost::Id(),
+ 		.icon = { &st::menuIconGroupReactions },
+ 	});
+diff --git a/Telegram/SourceFiles/core/core_settings.h b/Telegram/SourceFiles/core/core_settings.h
+index a3fd048..f2df009 100644
+--- a/Telegram/SourceFiles/core/core_settings.h
++++ b/Telegram/SourceFiles/core/core_settings.h
+@@ -1141,7 +1141,7 @@ private:
+ 	bool _suggestAnimatedEmoji = true;
+ 	rpl::variable<bool> _cornerReply = true;
+ 	rpl::variable<bool> _cornerReaction = true;
+-	rpl::variable<bool> _pullToNextChannel = true;
++	rpl::variable<bool> _pullToNextChannel = false;
+ 	rpl::variable<bool> _spellcheckerEnabled = true;
+ 	PlaybackSpeed _videoPlaybackSpeed;
+ 	rpl::variable<PlaybackSpeed> _voicePlaybackSpeed;

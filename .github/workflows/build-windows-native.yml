@@ -1,0 +1,119 @@
+name: Build Fcodegram Native Windows (x64 C++/Qt 60 FPS)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-windows-native:
+    name: Native AyuGramDesktop + Fcodegram (Windows x64)
+    runs-on: windows-latest
+    timeout-minutes: 180
+
+    steps:
+      - name: Verify Telegram API secrets
+        shell: pwsh
+        env:
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+        run: |
+          if (-not $env:TG_API_ID -or -not $env:TG_API_HASH) {
+            Write-Error "Добавь TG_API_ID и TG_API_HASH в Settings -> Secrets and variables -> Actions!"
+            exit 1
+          }
+
+      - name: Checkout Fcodegram repo
+        uses: actions/checkout@v4
+        with:
+          path: fcodegram
+
+      - name: Setup MSVC x64 environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Run Fcodegram C++20 rules unit tests
+        shell: cmd
+        run: |
+          cl /std:c++20 /EHsc /W4 /WX /utf-8 fcodegram\windows-native\tests\test_fcodegram_rules.cpp /Fe:test_fc_rules.exe
+          test_fc_rules.exe
+          del test_fc_rules.exe test_fcodegram_rules.obj
+
+      - name: Enable Git long paths & reclaim disk space
+        shell: pwsh
+        run: |
+          git config --system core.longpaths true
+          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue "C:\Android"
+          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue "C:\hostedtoolcache\windows\CodeQL"
+          Get-PSDrive C
+
+      - name: Clone pinned AyuGramDesktop upstream
+        shell: pwsh
+        run: |
+          $up = Get-Content "fcodegram/windows-native/upstream.json" | ConvertFrom-Json
+          New-Item -ItemType Directory -Force -Path "C:\fc_build\tdesktop" | Out-Null
+          Set-Location "C:\fc_build\tdesktop"
+          git init
+          git remote add origin $up.repo
+          git fetch --depth=1 origin $up.commit
+          git checkout FETCH_HEAD
+          git submodule update --init --recursive --depth=1
+
+      - name: Apply Fcodegram C++ module, patches, Light/Dark themes & airplane icon
+        shell: pwsh
+        run: |
+          python "$PWD\fcodegram\windows-native\apply.py" "C:\fc_build\tdesktop"
+
+      - name: Cache prepared Windows libraries
+        uses: actions/cache@v4
+        with:
+          path: |
+            C:\fc_build\Libraries
+            C:\fc_build\ThirdParty
+          key: win64-fc-deps-${{ hashFiles('fcodegram/windows-native/upstream.json') }}
+          restore-keys: |
+            win64-fc-deps-
+
+      - name: Prepare tdesktop/AyuGram Windows x64 dependencies
+        shell: cmd
+        working-directory: C:\fc_build
+        run: |
+          call tdesktop\Telegram\build\prepare\win.bat
+
+      - name: Configure & Build Fcodegram.exe (Release x64)
+        shell: cmd
+        working-directory: C:\fc_build\tdesktop\Telegram
+        env:
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+        run: |
+          call configure.bat x64 -D TDESKTOP_API_ID=%TG_API_ID% -D TDESKTOP_API_HASH=%TG_API_HASH%
+          cmake --build ..\out --config Release --target Telegram -- /m
+
+      - name: Package portable Fcodegram-Windows-x64.zip
+        shell: pwsh
+        run: |
+          $out = "C:\fc_build\tdesktop\out\Release"
+          $stage = "$PWD\fcodegram_win_stage"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          if (Test-Path "$out\AyuGram.exe") {
+            Copy-Item "$out\AyuGram.exe" "$stage\Fcodegram.exe" -Force
+          } elseif (Test-Path "$out\Telegram.exe") {
+            Copy-Item "$out\Telegram.exe" "$stage\Fcodegram.exe" -Force
+          } else {
+            Write-Error "Built executable not found in $out"
+            exit 1
+          }
+          if (Test-Path "$out\modules") {
+            Copy-Item "$out\modules" "$stage\modules" -Recurse -Force
+          }
+          Copy-Item "C:\fc_build\tdesktop\Telegram\Resources\night.tdesktop-theme" "$stage\Fcodegram-Dark.tdesktop-theme" -Force
+          Copy-Item "C:\fc_build\tdesktop\Telegram\Resources\day-blue.tdesktop-theme" "$stage\Fcodegram-Light.tdesktop-theme" -Force
+          Compress-Archive -Path "$stage\*" -DestinationPath "$PWD\Fcodegram-Windows-x64.zip" -Force
+          Get-Item "$PWD\Fcodegram-Windows-x64.zip"
+
+      - name: Upload Fcodegram-Windows-x64.zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: Fcodegram-Windows-Native-x64
+          path: Fcodegram-Windows-x64.zip
+          retention-days: 14

@@ -1,0 +1,122 @@
+name: Build Fcodegram Native iOS (.ipa for Sideloadly)
+
+on:
+  workflow_dispatch:
+    inputs:
+      bundle_id:
+        description: 'Bundle ID for sideloading'
+        required: false
+        default: 'com.fcodegram.ios'
+
+jobs:
+  build-ios-native:
+    name: Native Telegram-iOS + FcodegramCore (arm64 IPA)
+    runs-on: macos-15
+    timeout-minutes: 180
+
+    steps:
+      - name: Verify Telegram API secrets
+        env:
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+        run: |
+          if [ -z "$TG_API_ID" ] || [ -z "$TG_API_HASH" ]; then
+            echo "::error::Добавь TG_API_ID и TG_API_HASH в Settings -> Secrets and variables -> Actions!"
+            exit 1
+          fi
+
+      - name: Checkout Fcodegram repo
+        uses: actions/checkout@v4
+        with:
+          path: fcodegram
+
+      - name: Reclaim macOS runner disk space
+        run: |
+          df -h
+          sudo rm -rf /Library/Developer/CoreSimulator/Runtimes/* || true
+          sudo rm -rf /Applications/Xcode_15*.app || true
+          brew cleanup --prune=all || true
+          df -h
+
+      - name: Select latest Xcode
+        run: |
+          XCODE_APP=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
+          echo "Using $XCODE_APP"
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          xcodebuild -version
+
+      - name: Clone pinned Telegram-iOS upstream
+        run: |
+          UP_REPO=$(python3 -c "import json; print(json.load(open('fcodegram/ios-native/upstream.json'))['repo'])")
+          UP_COMMIT=$(python3 -c "import json; print(json.load(open('fcodegram/ios-native/upstream.json'))['commit'])")
+          echo "Cloning $UP_REPO @ $UP_COMMIT"
+          git init Telegram-iOS
+          cd Telegram-iOS
+          git remote add origin "$UP_REPO"
+          git fetch --depth=1 origin "$UP_COMMIT"
+          git checkout FETCH_HEAD
+          git submodule update --init --recursive --depth=1
+
+      - name: Apply Fcodegram Swift modules, patches & airplane icon
+        run: |
+          python3 fcodegram/ios-native/apply.py Telegram-iOS
+
+      - name: Generate sideload build configuration
+        env:
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+          BUNDLE_ID: ${{ github.event.inputs.bundle_id || 'com.fcodegram.ios' }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          cfg = {
+              "bundle_id": os.environ["BUNDLE_ID"],
+              "api_id": os.environ["TG_API_ID"],
+              "api_hash": os.environ["TG_API_HASH"],
+              "team_id": "FCODEGRAM0",
+              "app_center_id": "0",
+              "is_internal_build": "false",
+              "is_appstore_build": "false",
+              "appstore_id": "0",
+              "app_specific_url_scheme": "fcodegram",
+              "premium_iap_product_id": "org.fcodegram.premium",
+              "enable_siri": "false",
+              "enable_icloud": "false",
+          }
+          with open("Telegram-iOS/fcodegram-config.json", "w") as f:
+              json.dump(cfg, f, indent=2)
+          PY
+
+      - name: Cache Bazel disk cache
+        uses: actions/cache@v4
+        with:
+          path: ~/telegram-bazel-cache
+          key: macos15-fc-bazel-${{ hashFiles('fcodegram/ios-native/upstream.json') }}
+          restore-keys: |
+            macos15-fc-bazel-
+
+      - name: Build Fcodegram.ipa (release_arm64, Sideloadly-friendly)
+        working-directory: Telegram-iOS
+        run: |
+          mkdir -p artifacts
+          python3 build-system/Make/Make.py \
+            --overrideXcodeVersion \
+            --overrideBazelVersion \
+            --cacheDir="$HOME/telegram-bazel-cache" \
+            build \
+            --configurationPath="$PWD/fcodegram-config.json" \
+            --codesigningInformationPath="$PWD/build-system/fake-codesigning" \
+            --buildNumber="${{ github.run_number }}" \
+            --configuration=release_arm64 \
+            --disableExtensions \
+            --disableProvisioningProfiles \
+            --outputBuildArtifactsPath="$PWD/artifacts"
+          ls -lh artifacts/
+          mv artifacts/Telegram.ipa artifacts/Fcodegram-iOS-Native.ipa
+
+      - name: Upload Fcodegram-iOS-Native.ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: Fcodegram-iOS-Native-arm64
+          path: Telegram-iOS/artifacts/Fcodegram-iOS-Native.ipa
+          retention-days: 14

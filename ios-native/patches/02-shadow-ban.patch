@@ -1,0 +1,116 @@
+diff --git a/submodules/ChatListUI/Sources/Node/ChatListNodeEntries.swift b/submodules/ChatListUI/Sources/Node/ChatListNodeEntries.swift
+index 4be7bbd8..d6d5fa22 100644
+--- a/submodules/ChatListUI/Sources/Node/ChatListNodeEntries.swift
++++ b/submodules/ChatListUI/Sources/Node/ChatListNodeEntries.swift
+@@ -726,6 +726,9 @@ public func chatListNodeEntriesForView(view: EngineChatList, state: ChatListNode
+             }
+             continue loop
+         }
++        if let peerId = peerId, FcodegramStore.shared.isShadowBanned(peerId.toInt64()) {
++            continue loop
++        }
+         if let peerId = peerId, state.pendingRemovalItemIds.contains(ChatListNodeState.ItemId(peerId: peerId, threadId: threadId)) {
+             continue loop
+         }
+@@ -747,7 +750,7 @@ public func chatListNodeEntriesForView(view: EngineChatList, state: ChatListNode
+         }
+         var inputActivities: [(EnginePeer, PeerInputActivity)]?
+         if let activityItemId {
+-            inputActivities = state.peerInputActivities?.activities[activityItemId]
++            inputActivities = state.peerInputActivities?.activities[activityItemId]?.filter { !FcodegramStore.shared.isShadowBanned($0.0.id.toInt64()) }
+         }
+         
+         var isSelected = false
+diff --git a/submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoScreenPerformButtonAction.swift b/submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoScreenPerformButtonAction.swift
+index d0857f9b..60ed8751 100644
+--- a/submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoScreenPerformButtonAction.swift
++++ b/submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoScreenPerformButtonAction.swift
+@@ -480,6 +480,23 @@ extension PeerInfoScreenNode {
+                 }
+                 
+                 if case let .user(user) = peer {
++                    if user.id != strongSelf.context.account.peerId {
++                        let fcPeerId = user.id.toInt64()
++                        let fcIsBanned = FcodegramStore.shared.isShadowBanned(fcPeerId)
++                        let fcTitle = fcIsBanned ? "Убрать из Shadow Ban" : "Shadow Ban"
++                        let fcDisplayName = [user.firstName, user.lastName].compactMap { $0 }.joined(separator: " ")
++                        let fcUsername = user.addressName
++                        items.append(.action(ContextMenuActionItem(text: fcTitle, textColor: fcIsBanned ? .primary : .destructive, icon: { theme in
++                            generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Restrict"), color: fcIsBanned ? theme.contextMenu.primaryColor : theme.contextMenu.destructiveColor)
++                        }, action: { _, f in
++                            f(.dismissWithoutContent)
++                            let _ = FcodegramStore.shared.toggleShadowBan(
++                                peerId: fcPeerId,
++                                displayName: fcDisplayName.isEmpty ? "ID \(user.id.id._internalGetInt64Value())" : fcDisplayName,
++                                username: fcUsername
++                            )
++                        })))
++                    }
+                     if user.botInfo == nil && strongSelf.data?.encryptionKeyFingerprint == nil && !user.isDeleted {
+                         items.append(.action(ContextMenuActionItem(text: presentationData.strings.UserInfo_ChangeWallpaper, icon: { theme in
+                             generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/ApplyTheme"), color: theme.contextMenu.primaryColor)
+diff --git a/submodules/TelegramUI/Sources/ChatHistoryEntriesForView.swift b/submodules/TelegramUI/Sources/ChatHistoryEntriesForView.swift
+index 0a9ca111..809bdeef 100644
+--- a/submodules/TelegramUI/Sources/ChatHistoryEntriesForView.swift
++++ b/submodules/TelegramUI/Sources/ChatHistoryEntriesForView.swift
+@@ -181,6 +181,17 @@ func chatHistoryEntriesForView(
+         if pendingRemovedMessages.contains(message.id) {
+             continue
+         }
++        if let authorId = message.author?.id, FcodegramStore.shared.isShadowBanned(authorId.toInt64()) {
++            continue loop
++        }
++        if let fwdAuthorId = message.forwardInfo?.author?.id, FcodegramStore.shared.isShadowBanned(fwdAuthorId.toInt64()) {
++            continue loop
++        }
++        if let replyAttr = message.attributes.first(where: { $0 is ReplyMessageAttribute }) as? ReplyMessageAttribute,
++           let replyAuthorId = message.associatedMessages[replyAttr.messageId]?.author?.id,
++           FcodegramStore.shared.isShadowBanned(replyAuthorId.toInt64()) {
++            continue loop
++        }
+         
+         if case let .replyThread(replyThreadMessage) = location, replyThreadMessage.isForumPost {
+             if isUndisplayedForumTopicRoot(message, location: location, additionalData: view.additionalData) {
+diff --git a/submodules/TelegramUI/Sources/ChatInterfaceStateContextMenus.swift b/submodules/TelegramUI/Sources/ChatInterfaceStateContextMenus.swift
+index 43adb0dd..81657a9d 100644
+--- a/submodules/TelegramUI/Sources/ChatInterfaceStateContextMenus.swift
++++ b/submodules/TelegramUI/Sources/ChatInterfaceStateContextMenus.swift
+@@ -1367,7 +1367,37 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
+             }
+         }
+         
+-        let isCopyProtected = chatPresentationInterfaceState.copyProtectionEnabled || message.isCopyProtected()
++        let isCopyProtected = !FcodegramStore.shared.bypassNoForwards && (chatPresentationInterfaceState.copyProtectionEnabled || message.isCopyProtected())
++        if !message.text.isEmpty {
++            let plainCopyText = message.text
++            actions.append(.action(ContextMenuActionItem(text: "Копировать без форматирования", icon: { theme in
++                return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Copy"), color: theme.actionSheet.primaryTextColor)
++            }, action: { _, f in
++                UIPasteboard.general.string = plainCopyText
++                f(.default)
++            })))
++            if let nftSlug = FcodegramStore.extractNftSlug(from: plainCopyText) {
++                actions.append(.action(ContextMenuActionItem(text: "Копировать NFT slug (\(nftSlug))", icon: { theme in
++                    return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Copy"), color: theme.actionSheet.primaryTextColor)
++                }, action: { _, f in
++                    UIPasteboard.general.string = nftSlug
++                    f(.default)
++                })))
++            }
++        }
++        if let msgAuthor = message.author, msgAuthor.id != context.account.peerId {
++            let fcAuthorId = msgAuthor.id.toInt64()
++            let fcBanned = FcodegramStore.shared.isShadowBanned(fcAuthorId)
++            let fcTitle = fcBanned ? "Убрать из Shadow Ban" : "Shadow Ban"
++            let fcName = msgAuthor.debugDisplayTitle
++            let fcUsername = (msgAuthor as? TelegramUser)?.addressName
++            actions.append(.action(ContextMenuActionItem(text: fcTitle, textColor: fcBanned ? .primary : .destructive, icon: { theme in
++                return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Restrict"), color: fcBanned ? theme.actionSheet.primaryTextColor : theme.actionSheet.destructiveActionTextColor)
++            }, action: { _, f in
++                let _ = FcodegramStore.shared.toggleShadowBan(peerId: fcAuthorId, displayName: fcName, username: fcUsername)
++                f(.default)
++            })))
++        }
+         if !messageText.isEmpty || richMessageMarkdown != nil || (resourceAvailable && isImage) || diceEmoji != nil {
+             if !isExpired {
+                 if !isPoll {

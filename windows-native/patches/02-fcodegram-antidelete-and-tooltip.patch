@@ -1,0 +1,131 @@
+diff --git a/Telegram/SourceFiles/ayu/utils/telegram_helpers.cpp b/Telegram/SourceFiles/ayu/utils/telegram_helpers.cpp
+index 5d80efc..d5ccd1a 100644
+--- a/Telegram/SourceFiles/ayu/utils/telegram_helpers.cpp
++++ b/Telegram/SourceFiles/ayu/utils/telegram_helpers.cpp
+@@ -18,6 +18,7 @@
+ #include "ayu/ui/boxes/donate_info_box.h"
+ #include "ayu/ui/toasts.h"
+ #include "ayu/utils/rc_manager.h"
++#include "fcodegram/fcodegram_desktop.h"
+ #include "core/core_settings.h"
+ #include "core/application.h"
+ #include "base/unixtime.h"
+@@ -714,16 +715,7 @@ int getScheduleTime(int64 sumSize) {
+ }
+ 
+ bool isMessageSavable(const not_null<HistoryItem*> item) {
+-	const auto &settings = AyuSettings::getInstance();
+-
+-	if (!settings.saveDeletedMessages()) {
+-		return false;
+-	}
+-
+-	if (const auto possiblyBot = item->history()->peer->asUser()) {
+-		return !possiblyBot->isBot() || (settings.saveForBots() && possiblyBot->isBot());
+-	}
+-	return true;
++	return Fcodegram::IsMessageSavable(item);
+ }
+ 
+ void processMessageDelete(not_null<HistoryItem*> item) {
+@@ -733,6 +725,7 @@ void processMessageDelete(not_null<HistoryItem*> item) {
+ 		if (item->ttlDestroyAt() > 0) {
+ 			item->applyTTL(0);
+ 		}
++		Fcodegram::RecordDeletedTime(item);
+ 		item->setDeleted();
+ 		AyuMessages::addDeletedMessage(item);
+ 	}
+diff --git a/Telegram/SourceFiles/data/data_histories.cpp b/Telegram/SourceFiles/data/data_histories.cpp
+index c254e17..ccd5341 100644
+--- a/Telegram/SourceFiles/data/data_histories.cpp
++++ b/Telegram/SourceFiles/data/data_histories.cpp
+@@ -23,6 +23,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+ #include "data/data_saved_sublist.h"
+ #include "data/data_session.h"
+ #include "data/data_user.h"
++#include "ayu/utils/telegram_helpers.h"
++#include "fcodegram/fcodegram_desktop.h"
+ #include "base/unixtime.h"
+ #include "base/random.h"
+ #include "main/main_session.h"
+@@ -1013,11 +1015,19 @@ void Histories::deleteMessages(const MessageIdsList &ids, bool revoke) {
+ 				_owner->session().ephemeralMessages().deleteMessage(item);
+ 				continue;
+ 			}
+-			remove.push_back(item);
+ 			if (item->isDeleted()) {
++				Fcodegram::ForgetDeletedTime(item);
+ 				AyuMessages::removeDeletedMessage(item);
++				remove.push_back(item);
+ 			} else if (item->isRegular()) {
+ 				idsByPeer[history].push_back(MTP_int(itemId.msg));
++				if (Fcodegram::ShouldKeepOnFirstLocalDelete(item, revoke)) {
++					processMessageDelete(item);
++				} else {
++					remove.push_back(item);
++				}
++			} else {
++				remove.push_back(item);
+ 			}
+ 		}
+ 	}
+diff --git a/Telegram/SourceFiles/data/data_session.cpp b/Telegram/SourceFiles/data/data_session.cpp
+index 0ad8f1f..4c41222 100644
+--- a/Telegram/SourceFiles/data/data_session.cpp
++++ b/Telegram/SourceFiles/data/data_session.cpp
+@@ -23,6 +23,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+ #include "ui/image/image_location_factory.h" // Images::FromPhotoSize
+ #include "ui/text/format_values.h" // Ui::FormatPhone
+ #include "ui/color_int_conversion.h"
++#include "fcodegram/fcodegram_desktop.h"
+ #include "export/export_manager.h"
+ #include "export/view/export_view_panel_controller.h"
+ #include "mtproto/mtproto_config.h"
+@@ -3110,6 +3111,7 @@ void Session::updateEditedMessage(const MTPMessage &data) {
+ 			goto proceed;
+ 		}
+ 
++		Fcodegram::RecordDmEdit(existing, msg.text);
+ 		AyuMessages::addEditedMessage(existing);
+ 	}
+ 
+diff --git a/Telegram/SourceFiles/history/view/history_view_bottom_info.cpp b/Telegram/SourceFiles/history/view/history_view_bottom_info.cpp
+index 9d1ac41..c92ab2b 100644
+--- a/Telegram/SourceFiles/history/view/history_view_bottom_info.cpp
++++ b/Telegram/SourceFiles/history/view/history_view_bottom_info.cpp
+@@ -28,6 +28,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+ #include "chat_helpers/emoji_interactions.h"
+ #include "core/click_handler_types.h"
+ #include "main/main_session.h"
++#include "fcodegram/fcodegram_desktop.h"
+ #include "lottie/lottie_icon.h"
+ #include "data/data_channel.h"
+ #include "data/data_session.h"
+@@ -217,6 +218,10 @@ TextState BottomInfo::textState(
+ 		st::msgDateFont->height
+ 	).contains(position);
+ 	if (inTime) {
++		if (_data.flags & Data::Flag::AyuDeleted) {
++			result.customTooltip = true;
++			result.customTooltipText = Fcodegram::FormatDeletedTooltip(item);
++		}
+ 		result.cursor = CursorState::Date;
+ 	}
+ 	return result;
+diff --git a/Telegram/SourceFiles/history/view/history_view_element.cpp b/Telegram/SourceFiles/history/view/history_view_element.cpp
+index d65dda4..f9c16a1 100644
+--- a/Telegram/SourceFiles/history/view/history_view_element.cpp
++++ b/Telegram/SourceFiles/history/view/history_view_element.cpp
+@@ -1503,9 +1503,9 @@ float64 Element::deletedOpacity() const {
+ 			const auto allDeleted = ranges::all_of(
+ 				group->items,
+ 				&HistoryItem::isDeleted);
+-			return allDeleted ? 0.7 : 1.;
++			return allDeleted ? 0.62 : 1.;
+ 		}
+-		const auto opacity = _deletedOpacityAnimation.value(0.7);
++		const auto opacity = _deletedOpacityAnimation.value(0.62);
+ 		if (!_deletedOpacityAnimation.animating()) {
+ 			_deletedOpacityAnimationTarget = nullptr;
+ 		}

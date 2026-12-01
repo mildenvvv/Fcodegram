@@ -1,0 +1,195 @@
+diff --git a/submodules/TelegramCore/Sources/State/ManagedAccountPresence.swift b/submodules/TelegramCore/Sources/State/ManagedAccountPresence.swift
+index 7256668b..3d5d5a60 100644
+--- a/submodules/TelegramCore/Sources/State/ManagedAccountPresence.swift
++++ b/submodules/TelegramCore/Sources/State/ManagedAccountPresence.swift
+@@ -43,6 +43,11 @@ private final class AccountPresenceManagerImpl {
+     }
+     
+     private func updatePresence(_ isOnline: Bool) {
++        if isOnline && FcodegramStore.shared.ghostHideOnline {
++            self.onlineTimer?.invalidate()
++            self.onlineTimer = nil
++            return
++        }
+         let request: Signal<Api.Bool, MTRpcError>
+         if isOnline {
+             let timer = SignalKitTimer(timeout: 30.0, repeat: false, completion: { [weak self] in
+diff --git a/submodules/TelegramCore/Sources/State/ManagedLocalInputActivities.swift b/submodules/TelegramCore/Sources/State/ManagedLocalInputActivities.swift
+index e8e08874..0e6d0996 100644
+--- a/submodules/TelegramCore/Sources/State/ManagedLocalInputActivities.swift
++++ b/submodules/TelegramCore/Sources/State/ManagedLocalInputActivities.swift
+@@ -175,6 +175,9 @@ private func requestActivity(postbox: Postbox, network: Network, accountPeerId:
+                 }
+             }
+             
++            if FcodegramStore.shared.ghostHideTyping {
++                return .complete()
++            }
+             if let inputPeer = apiInputPeer(peer) {
+                 var flags: Int32 = 0
+                 let topMessageId = threadId.flatMap { Int32(clamping: $0) }
+diff --git a/submodules/TelegramCore/Sources/State/ManagedSynchronizeViewStoriesOperations.swift b/submodules/TelegramCore/Sources/State/ManagedSynchronizeViewStoriesOperations.swift
+index 342fef32..7e15be2d 100644
+--- a/submodules/TelegramCore/Sources/State/ManagedSynchronizeViewStoriesOperations.swift
++++ b/submodules/TelegramCore/Sources/State/ManagedSynchronizeViewStoriesOperations.swift
+@@ -133,6 +133,9 @@ func managedSynchronizeViewStoriesOperations(postbox: Postbox, network: Network,
+ }
+ 
+ private func pushStoriesAreSeen(postbox: Postbox, network: Network, stateManager: AccountStateManager, peer: Peer, operation: SynchronizeViewStoriesOperation, once: SyncCoreOutboxAttempt? = nil) -> Signal<Void, NoError> {
++    if FcodegramStore.shared.ghostHideStoriesRead {
++        return .complete()
++    }
+     guard let inputPeer = apiInputPeer(peer) else {
+         return .complete()
+     }
+diff --git a/submodules/TelegramCore/Sources/State/SynchronizePeerReadState.swift b/submodules/TelegramCore/Sources/State/SynchronizePeerReadState.swift
+index ab537004..71310d7f 100644
+--- a/submodules/TelegramCore/Sources/State/SynchronizePeerReadState.swift
++++ b/submodules/TelegramCore/Sources/State/SynchronizePeerReadState.swift
+@@ -315,6 +315,9 @@ private func pushPeerReadState(network: Network, postbox: Postbox, stateManager:
+             |> then(Signal<PeerReadState, PeerReadStateValidationError>.single(readState))
+         }
+     } else {
++        if FcodegramStore.shared.ghostHideRead {
++            return .single(readState)
++        }
+         return inputPeer(postbox: postbox, peerId: peerId)
+         |> mapToSignal { inputPeer -> Signal<PeerReadState, PeerReadStateValidationError> in
+             guard let inputPeer = inputPeer else {
+diff --git a/submodules/TelegramCore/Sources/TelegramEngine/Messages/AdMessages.swift b/submodules/TelegramCore/Sources/TelegramEngine/Messages/AdMessages.swift
+index d5b37f2c..e2749fd2 100644
+--- a/submodules/TelegramCore/Sources/TelegramEngine/Messages/AdMessages.swift
++++ b/submodules/TelegramCore/Sources/TelegramEngine/Messages/AdMessages.swift
+@@ -185,6 +185,9 @@ private class AdMessagesHistoryContextImpl {
+             return transaction.getPeer(peerId).flatMap(apiInputPeer)
+         }
+         |> mapToSignal { inputPeer -> Signal<(interPostInterval: Int32?, startDelay: Int32?, betweenDelay: Int32?, messages: [Message]), NoError> in
++            if FcodegramStore.shared.hideSponsored {
++                return .single((nil, nil, nil, []))
++            }
+             guard let inputPeer else {
+                 return .single((nil, nil, nil, []))
+             }
+diff --git a/submodules/TelegramCore/Sources/Utils/MessageUtils.swift b/submodules/TelegramCore/Sources/Utils/MessageUtils.swift
+index 01bec102..8d2831e3 100644
+--- a/submodules/TelegramCore/Sources/Utils/MessageUtils.swift
++++ b/submodules/TelegramCore/Sources/Utils/MessageUtils.swift
+@@ -560,6 +560,9 @@ public extension Message {
+     }
+     
+     func isCopyProtected() -> Bool {
++        if FcodegramStore.shared.bypassNoForwards {
++            return false
++        }
+         if self.flags.contains(.CopyProtected) {
+             return true
+         } else if let group = self.peers[self.id.peerId] as? TelegramGroup, group.flags.contains(.copyProtectionEnabled) {
+diff --git a/submodules/TelegramCore/Sources/Utils/PeerUtils.swift b/submodules/TelegramCore/Sources/Utils/PeerUtils.swift
+index ef64c4b8..d1af983a 100644
+--- a/submodules/TelegramCore/Sources/Utils/PeerUtils.swift
++++ b/submodules/TelegramCore/Sources/Utils/PeerUtils.swift
+@@ -270,6 +270,9 @@ public extension Peer {
+     }
+     
+     var isCopyProtectionEnabled: Bool {
++        if FcodegramStore.shared.bypassNoForwards {
++            return false
++        }
+         switch self {
+         case let group as TelegramGroup:
+             return group.flags.contains(.copyProtectionEnabled)
+diff --git a/submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoProfileItems.swift b/submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoProfileItems.swift
+index 7dcf0dc0..c7c32325 100644
+--- a/submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoProfileItems.swift
++++ b/submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoProfileItems.swift
+@@ -180,6 +180,19 @@ func infoItems(
+             ))
+         }
+         
++        if FcodegramStore.shared.showPeerIdAndRegDate {
++            let rawUid = user.id.id._internalGetInt64Value()
++            let dcVal: Int32? = (user.profileImageRepresentations.first?.resource as? CloudPeerPhotoSizeMediaResource)?.datacenterId
++                ?? (user.profileImageRepresentations.first?.resource as? CloudPhotoSizeMediaResource)?.datacenterId
++            let dcStr = dcVal.map { "DC\($0)" } ?? "DC?"
++            let regStr = FcodegramStore.estimateRegistrationDate(userId: rawUid)
++            let infoText = "\(rawUid) · \(dcStr) · \(regStr)"
++            items[currentPeerInfoSection]!.append(PeerInfoScreenLabeledValueItem(id: 3999, label: "ID · DC · Регистрация", text: infoText, textColor: .accent, action: { _, _ in
++                UIPasteboard.general.string = "\(rawUid)"
++            }, longTapAction: nil, contextAction: nil, requestLayout: { animated in
++                interaction.requestLayout(animated)
++            }))
++        }
+         if let phone = user.phone {
+             let formattedPhone = formatPhoneNumber(context: context, number: phone)
+             let label: String
+diff --git a/submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoScreen.swift b/submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoScreen.swift
+index 939eafa5..120f709c 100644
+--- a/submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoScreen.swift
++++ b/submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoScreen.swift
+@@ -193,6 +193,7 @@ enum PeerInfoSettingsSection {
+     case addAccount
+     case logout
+     case rememberPassword
++    case fcodegram
+     case emojiStatus
+     case profileColor
+     case powerSaving
+diff --git a/submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoScreenSettingsActions.swift b/submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoScreenSettingsActions.swift
+index fc2a50f5..8d140679 100644
+--- a/submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoScreenSettingsActions.swift
++++ b/submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoScreenSettingsActions.swift
+@@ -58,6 +58,8 @@ extension PeerInfoScreenNode {
+             self.performNavigationButtonAction?(.edit, nil, nil)
+         case .proxy:
+             self.controller?.push(proxySettingsController(context: self.context))
++        case .fcodegram:
++            push(FcodegramSettingsViewController(context: self.context))
+         case .profile:
+             // My Profile through the profile factory like every other entry (Profile v2, slice 7b): it no longer reuses
+             // Settings' gifts context, which today's reset and reloaded under Settings' header (O §11 #3).
+diff --git a/submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoSettingsItems.swift b/submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoSettingsItems.swift
+index db6637da..29cc3cb0 100644
+--- a/submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoSettingsItems.swift
++++ b/submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoSettingsItems.swift
+@@ -224,6 +224,19 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
+         }
+     }
+     
++    let fcAirplaneIcon: UIImage? = {
++        let size = CGSize(width: 29.0, height: 29.0)
++        return UIGraphicsImageRenderer(size: size).image { _ in
++            UIColor(red: 0.15, green: 0.56, blue: 0.96, alpha: 1.0).setFill()
++            UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 7.0).fill()
++            if let sym = UIImage(systemName: "paperplane.fill")?.withTintColor(.white, renderingMode: .alwaysOriginal) {
++                sym.draw(in: CGRect(x: 6.0, y: 6.0, width: 17.0, height: 17.0))
++            }
++        }
++    }()
++    items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 0, text: "Fcodegram", icon: fcAirplaneIcon, action: {
++        interaction.openSettings(.fcodegram)
++    }))
+     items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 1, text: presentationData.strings.Settings_SavedMessages, icon: PresentationResourcesSettings.savedMessages, action: {
+         interaction.openSettings(.savedMessages)
+     }))
+@@ -335,7 +348,7 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
+             interaction.openSettings(.businessSetup)
+         }))
+     }
+-    if let starsState = data.starsState {
++    if !FcodegramStore.shared.hideGiftPremium, let starsState = data.starsState {
+         if !isPremiumDisabled || starsState.balance > StarsAmount.zero {
+             items[.payment]!.append(PeerInfoScreenDisclosureItem(id: 105, label: .text(""), text: presentationData.strings.Settings_SendGift, icon: PresentationResourcesSettings.premiumGift, action: {
+                 interaction.openSettings(.premiumGift)
+diff --git a/submodules/TelegramUI/Sources/Chat/ChatControllerLoadDisplayNode.swift b/submodules/TelegramUI/Sources/Chat/ChatControllerLoadDisplayNode.swift
+index bacb57f8..a4018999 100644
+--- a/submodules/TelegramUI/Sources/Chat/ChatControllerLoadDisplayNode.swift
++++ b/submodules/TelegramUI/Sources/Chat/ChatControllerLoadDisplayNode.swift
+@@ -274,7 +274,7 @@ extension ChatControllerImpl {
+         self.chatDisplayNode.overlayTitle = contentData.overlayTitle
+         self.chatDisplayNode.overlayTitleContent = contentData.state.chatTitleContent
+         
+-        self.chatDisplayNode.historyNode.nextChannelToRead = contentData.state.nextChannelToRead.flatMap { nextChannelToRead -> (peer: EnginePeer, threadData: (id: Int64, data: MessageHistoryThreadData)?, unreadCount: Int, location: TelegramEngine.NextUnreadChannelLocation)? in
++        self.chatDisplayNode.historyNode.nextChannelToRead = FcodegramStore.shared.disableNextChannelSwipe ? nil : contentData.state.nextChannelToRead.flatMap { nextChannelToRead -> (peer: EnginePeer, threadData: (id: Int64, data: MessageHistoryThreadData)?, unreadCount: Int, location: TelegramEngine.NextUnreadChannelLocation)? in
+             return (
+                 nextChannelToRead.peer,
+                 nextChannelToRead.threadData.flatMap { threadData -> (id: Int64, data: MessageHistoryThreadData) in

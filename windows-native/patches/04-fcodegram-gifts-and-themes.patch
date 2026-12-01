@@ -1,0 +1,281 @@
+diff --git a/Telegram/Resources/winrc/Telegram.rc b/Telegram/Resources/winrc/Telegram.rc
+index 07c4d93..2552064 100644
+--- a/Telegram/Resources/winrc/Telegram.rc
++++ b/Telegram/Resources/winrc/Telegram.rc
+@@ -60,12 +60,12 @@ BEGIN
+     BEGIN
+         BLOCK "040904b0"
+         BEGIN
+-            VALUE "CompanyName", "Radolyn Labs"
+-            VALUE "FileDescription", "AyuGram Desktop"
+-            VALUE "FileVersion", "7.2.9.0"
++            VALUE "CompanyName", "Fcodegram"
++            VALUE "FileDescription", "Fcodegram Desktop"
++            VALUE "FileVersion", "3.0.0.0"
+             VALUE "LegalCopyright", "Copyright (C) 2014-2026"
+-            VALUE "ProductName", "AyuGram Desktop"
+-            VALUE "ProductVersion", "7.2.9.0"
++            VALUE "ProductName", "Fcodegram Desktop"
++            VALUE "ProductVersion", "3.0.0.0"
+         END
+     END
+     BLOCK "VarFileInfo"
+diff --git a/Telegram/SourceFiles/info/peer_gifts/info_peer_gifts_widget.cpp b/Telegram/SourceFiles/info/peer_gifts/info_peer_gifts_widget.cpp
+index fa2a473..5836a45 100644
+--- a/Telegram/SourceFiles/info/peer_gifts/info_peer_gifts_widget.cpp
++++ b/Telegram/SourceFiles/info/peer_gifts/info_peer_gifts_widget.cpp
+@@ -49,6 +49,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+ #include "styles/style_media_player.h" // mediaPlayerMenuCheck
+ #include "styles/style_menu_icons.h"
+ #include "styles/style_credits.h" // giftBoxPadding
++#include "fcodegram/fcodegram_desktop.h"
+ 
+ #include <QtWidgets/QApplication>
+ 
+@@ -272,6 +273,10 @@ private:
+ 	std::map<int, Entries> _perCollection;
+ 	not_null<Entries*> _entries;
+ 	not_null<std::vector<Entry>*> _list;
++	std::vector<Entry> _fcodegramFiltered;
++	std::unique_ptr<Fcodegram::GiftsFilterHeader> _fcodegramHeader;
++	[[nodiscard]] int giftsTopSkip() const;
++	void rebuildFcodegramFiltered();
+ 	rpl::variable<Data::GiftsUpdate> _collectionChanges;
+ 	base::flat_set<Data::SavedStarGiftId> _inCollection;
+ 
+@@ -359,6 +364,22 @@ InnerWidget::InnerWidget(
+ , _scrollAnimation([=] { updateScrollCallback(); }) {
+ 	_singleMin = _delegate.buttonSize();
+ 
++	_fcodegramHeader = std::make_unique<Fcodegram::GiftsFilterHeader>(
++		this,
++		[=](const Fcodegram::GiftsFilterHeader::State &) {
++			rebuildFcodegramFiltered();
++			refreshButtons();
++			if (!_entries->allLoaded) {
++				const auto &st = _fcodegramHeader->state();
++				if (!st.query.trimmed().isEmpty()
++					|| st.sort != Fcodegram::Rules::GiftSortMode::DateDesc
++					|| st.filter != Fcodegram::Rules::GiftTypeFilter::All) {
++					loadMore();
++				}
++			}
++		});
++	_fcodegramHeader->show();
++
+ 	if (peer->canManageGifts()) {
+ 		subscribeToUpdates();
+ 	}
+@@ -410,12 +431,78 @@ void InnerWidget::switchTo(int collectionId) {
+ 	_collectionsLoadedCallback = nullptr;
+ 	_api.request(base::take(_loadMoreRequestId)).cancel();
+ 	_entries = collectionId ? &_perCollection[collectionId] : &_all;
+-	_list = &_entries->list;
++	rebuildFcodegramFiltered();
+ 	refreshButtons();
+ 	refreshAbout();
+ 	loadMore();
+ }
+ 
++int InnerWidget::giftsTopSkip() const {
++	const auto padding = st::giftBoxPadding;
++	auto result = 0;
++	if (_collectionsTabs && !_collectionsTabs->isHidden()) {
++		result += padding.top() + _collectionsTabs->height() + padding.top();
++	} else {
++		result += padding.top();
++	}
++	if (_fcodegramHeader && !_fcodegramHeader->isHidden()) {
++		result += _fcodegramHeader->height() + padding.top();
++	}
++	return result;
++}
++
++void InnerWidget::rebuildFcodegramFiltered() {
++	if (!_fcodegramHeader) {
++		_list = &_entries->list;
++		return;
++	}
++	const auto &raw = _entries->list;
++	std::vector<Fcodegram::Rules::GiftItemView> views;
++	views.reserve(raw.size());
++	int nftCount = 0;
++	for (int idx = 0; idx < int(raw.size()); ++idx) {
++		const auto &g = raw[idx].gift;
++		Fcodegram::Rules::GiftItemView v;
++		v.id = g.info.id;
++		v.index = idx;
++		v.date = static_cast<int64_t>(g.date);
++		v.starsPrice = static_cast<int64_t>(g.info.stars);
++		v.number = g.giftNum;
++		if (const auto &u = g.info.unique) {
++			++nftCount;
++			v.isUnique = true;
++			v.title = u->title.toStdString();
++			v.slug = u->slug.toStdString();
++			v.number = u->number;
++			v.modelName = u->model.name.toStdString();
++			v.backdropName = u->backdrop.name.toStdString();
++			v.patternName = u->pattern.name.toStdString();
++			v.rarityPermille = u->model.rarityPermille;
++			if (u->starsForResale > 0) {
++				v.starsPrice = static_cast<int64_t>(u->starsForResale);
++			} else if (u->value && u->value->averagePrice > 0) {
++				v.starsPrice = static_cast<int64_t>(u->value->averagePrice);
++			}
++		} else {
++			v.title = g.info.resellTitle.toStdString();
++		}
++		views.push_back(std::move(v));
++	}
++	const auto &st = _fcodegramHeader->state();
++	const auto order = Fcodegram::Rules::filterAndSortGifts(
++		views,
++		st.query.toStdString(),
++		st.sort,
++		st.filter);
++	_fcodegramFiltered.clear();
++	_fcodegramFiltered.reserve(order.size());
++	for (const int idx : order) {
++		_fcodegramFiltered.push_back(raw[idx]);
++	}
++	_list = &_fcodegramFiltered;
++	_fcodegramHeader->setCounts(int(raw.size()), int(_fcodegramFiltered.size()), nftCount);
++}
++
+ void InnerWidget::loadCollections() {
+ 	if (_addingToCollectionId) {
+ 		return;
+@@ -708,9 +795,9 @@ void InnerWidget::loaded(const MTPpayments_SavedStarGifts &result) {
+ 	}
+ 	if (_entries->filter != filter) {
+ 		_entries->filter = filter;
+-		_list->clear();
++		_entries->list.clear();
+ 	}
+-	_list->reserve(_list->size() + data.vgifts().v.size());
++	_entries->list.reserve(_entries->list.size() + data.vgifts().v.size());
+ 
+ 	const auto i = ranges::find(
+ 		_collections,
+@@ -727,7 +814,7 @@ void InnerWidget::loaded(const MTPpayments_SavedStarGifts &result) {
+ 			}
+ 			markInCollection(*parsed);
+ 			auto descriptor = DescriptorForGift(_peer, *parsed);
+-			_list->push_back({
++			_entries->list.push_back({
+ 				.gift = std::move(*parsed),
+ 				.descriptor = std::move(descriptor),
+ 			});
+@@ -737,9 +824,19 @@ void InnerWidget::loaded(const MTPpayments_SavedStarGifts &result) {
+ 	if (_entries->allLoaded) {
+ 		_entries->total = _entries->list.size();
+ 	}
++	rebuildFcodegramFiltered();
+ 	refreshButtons();
+ 	refreshAbout();
+ 
++	if (!_entries->allLoaded && _fcodegramHeader) {
++		const auto &st = _fcodegramHeader->state();
++		if (!st.query.trimmed().isEmpty()
++			|| st.sort != Fcodegram::Rules::GiftSortMode::DateDesc
++			|| st.filter != Fcodegram::Rules::GiftTypeFilter::All) {
++			loadMore();
++		}
++	}
++
+ 	if (hasUnique) {
+ 		Ui::PreloadUniqueGiftResellPrices(&_peer->session());
+ 	}
+@@ -800,9 +897,7 @@ void InnerWidget::validateButtons() {
+ 		return;
+ 	}
+ 	const auto padding = st::giftBoxPadding;
+-	const auto vskip = (_collectionsTabs && !_collectionsTabs->isHidden())
+-		? (padding.top() + _collectionsTabs->height() + padding.top())
+-		: padding.bottom();
++	const auto vskip = giftsTopSkip();
+ 	const auto row = _single.height() + st::giftBoxGiftSkip.y();
+ 	const auto totalRows = (int(_list->size()) + _perRow - 1) / _perRow;
+ 	const auto fromRow = std::clamp(
+@@ -1718,9 +1813,14 @@ int InnerWidget::resizeGetHeight(int width) {
+ 		result += padding.top();
+ 		_collectionsTabs->resizeToWidth(width);
+ 		_collectionsTabs->move(0, result);
+-		result += _collectionsTabs->height();
++		result += _collectionsTabs->height() + padding.top();
+ 	} else {
+-		result += padding.bottom();
++		result += padding.top();
++	}
++	if (_fcodegramHeader && !_fcodegramHeader->isHidden()) {
++		_fcodegramHeader->resizeToWidth(width);
++		_fcodegramHeader->move(0, result);
++		result += _fcodegramHeader->height() + padding.top();
+ 	}
+ 
+ 	const auto singlew = std::min(
+@@ -2240,9 +2340,7 @@ int InnerWidget::giftFromGlobalPos(const QPoint &p) const {
+ 		return -1;
+ 	}
+ 	const auto padding = st::giftBoxPadding;
+-	const auto vskip = (_collectionsTabs && !_collectionsTabs->isHidden())
+-		? (padding.top() + _collectionsTabs->height() + padding.top())
+-		: padding.bottom();
++	const auto vskip = giftsTopSkip();
+ 	const auto row = (l.y() >= vskip)
+ 		? ((l.y() - vskip) / (_single.height() + st::giftBoxGiftSkip.y()))
+ 		: -1;
+@@ -2265,9 +2363,7 @@ QPoint InnerWidget::posFromIndex(int index) const {
+ 		return {};
+ 	}
+ 	const auto padding = st::giftBoxPadding;
+-	const auto vskip = (_collectionsTabs && !_collectionsTabs->isHidden())
+-		? (padding.top() + _collectionsTabs->height() + padding.top())
+-		: padding.bottom();
++	const auto vskip = giftsTopSkip();
+ 	const auto available = width() - padding.left() - padding.right();
+ 	const auto skipw = st::giftBoxGiftSkip.x();
+ 	const auto skiph = st::giftBoxGiftSkip.y();
+diff --git a/Telegram/SourceFiles/window/themes/window_themes_embedded.cpp b/Telegram/SourceFiles/window/themes/window_themes_embedded.cpp
+index 5d7145c..615dcf2 100644
+--- a/Telegram/SourceFiles/window/themes/window_themes_embedded.cpp
++++ b/Telegram/SourceFiles/window/themes/window_themes_embedded.cpp
+@@ -254,25 +254,25 @@ std::vector<EmbeddedScheme> EmbeddedThemes() {
+ 		},
+ 		EmbeddedScheme{
+ 			EmbeddedType::DayBlue,
+-			qColor("7ec4ea"),
+-			qColor("d7f0ff"),
++			qColor("eef3fa"),
++			qColor("e6f0ff"),
+ 			qColor("ffffff"),
+-			qColor("d7f0ff"),
++			qColor("e6f0ff"),
+ 			qColor("ffffff"),
+-			name(tr::lng_settings_theme_day),
++			rpl::single(QString("Fcodegram Light")),
+ 			":/gui/day-blue.tdesktop-theme",
+-			qColor("40a7e3")
++			qColor("2563eb")
+ 		},
+ 		EmbeddedScheme{
+ 			EmbeddedType::Night,
+-			qColor("485761"),
+-			qColor("5ca7d4"),
+-			qColor("6b808d"),
+-			qColor("6b808d"),
+-			qColor("5ca7d4"),
+-			name(tr::lng_settings_theme_tinted),
++			qColor("12151a"),
++			qColor("1f3a60"),
++			qColor("1b212b"),
++			qColor("1b212b"),
++			qColor("3b82f6"),
++			rpl::single(QString("Fcodegram Dark")),
+ 			":/gui/night.tdesktop-theme",
+-			qColor("5288c1")
++			qColor("3b82f6")
+ 		},
+ 		EmbeddedScheme{
+ 			EmbeddedType::NightGreen,

@@ -1,0 +1,209 @@
+diff --git a/Telegram/SourceFiles/ayu/features/filters/filters_controller.cpp b/Telegram/SourceFiles/ayu/features/filters/filters_controller.cpp
+index 7d48bc0..097a153 100644
+--- a/Telegram/SourceFiles/ayu/features/filters/filters_controller.cpp
++++ b/Telegram/SourceFiles/ayu/features/filters/filters_controller.cpp
+@@ -11,6 +11,7 @@
+ #include "ayu/features/filters/filters_cache_controller.h"
+ #include "ayu/features/filters/filters_utils.h"
+ #include "ayu/utils/telegram_helpers.h"
++#include "fcodegram/fcodegram_desktop.h"
+ #include "data/data_peer.h"
+ #include "data/data_peer_id.h"
+ #include "data/data_session.h"
+@@ -28,6 +29,9 @@ namespace FiltersController {
+ std::unordered_set<long long> showingFilteredMessages;
+ 
+ bool filterBlocked(const not_null<HistoryItem*> item) {
++	if (Fcodegram::IsItemShadowBanned(item)) {
++		return true;
++	}
+ 	if (item->from() != item->history()->peer) {
+ 		if (isBlocked(item)) {
+ 			return true;
+@@ -154,6 +158,10 @@ bool filtered(const not_null<HistoryItem*> item) {
+ 		return false;
+ 	}
+ 
++	if (Fcodegram::IsItemShadowBanned(item)) {
++		return true;
++	}
++
+ 	const auto &settings = AyuSettings::getInstance();
+ 	if (!settings.filtersEnabled()) {
+ 		return false;
+diff --git a/Telegram/SourceFiles/ayu/ui/context_menu/context_menu.cpp b/Telegram/SourceFiles/ayu/ui/context_menu/context_menu.cpp
+index cd3747c..56483f9 100644
+--- a/Telegram/SourceFiles/ayu/ui/context_menu/context_menu.cpp
++++ b/Telegram/SourceFiles/ayu/ui/context_menu/context_menu.cpp
+@@ -22,6 +22,7 @@
+ #include "ayu/ui/settings/filters/settings_filters_list.h"
+ #include "ayu/utils/qt_key_modifiers_extended.h"
+ #include "ayu/utils/telegram_helpers.h"
++#include "fcodegram/fcodegram_desktop.h"
+ #include "base/call_delayed.h"
+ #include "base/random.h"
+ #include "base/unixtime.h"
+@@ -431,8 +432,7 @@ void AddOpenChannelAction(PeerData *peerData,
+ 
+ void AddShadowBanAction(PeerData *peerData,
+ 						const Window::PeerMenuCallback &addCallback) {
+-	const auto &settings = AyuSettings::getInstance();
+-	if (!peerData || !(peerData->isUser() || peerData->isBroadcast()) || !settings.filtersEnabled()) {
++	if (!peerData || !(peerData->isUser() || peerData->isBroadcast())) {
+ 		return;
+ 	}
+ 
+@@ -442,21 +442,16 @@ void AddShadowBanAction(PeerData *peerData,
+ 		}
+ 	}
+ 
+-	const auto realId = getDialogIdFromPeer(peerData);
+-	const auto shadowBanned = AyuSettings::getInstance().isShadowBanned(realId);
++	const auto shadowBanned = Fcodegram::IsPeerShadowBanned(peerData);
+ 	const auto toggleShadowBan = [=]
+ 	{
+-		if (shadowBanned) {
+-			AyuSettings::getInstance().removeShadowBan(realId);
+-		} else {
+-			AyuSettings::getInstance().addShadowBan(realId);
+-		}
++		Fcodegram::ToggleShadowBan(peerData);
+ 	};
+ 
+ 	addCallback({
+ 		.text = (shadowBanned
+-					 ? tr::ayu_FiltersQuickUnshadowBan(tr::now)
+-					 : tr::ayu_FiltersQuickShadowBan(tr::now)),
++					 ? QString::fromUtf8("Убрать из Shadow Ban")
++					 : QString::fromUtf8("Shadow Ban")),
+ 		.handler = toggleShadowBan,
+ 		.icon = shadowBanned ? &st::menuIconShowInChat : &st::menuIconStealth,
+ 	});
+diff --git a/Telegram/SourceFiles/ayu/ui/settings/filters/per_dialog_filter.cpp b/Telegram/SourceFiles/ayu/ui/settings/filters/per_dialog_filter.cpp
+index 422b590..f3fa2e5 100644
+--- a/Telegram/SourceFiles/ayu/ui/settings/filters/per_dialog_filter.cpp
++++ b/Telegram/SourceFiles/ayu/ui/settings/filters/per_dialog_filter.cpp
+@@ -11,6 +11,8 @@
+ #include "ayu/data/ayu_database.h"
+ #include "ayu/ui/settings/filters/settings_filters_list.h"
+ #include "ayu/utils/telegram_helpers.h"
++#include "ayu/features/filters/filters_cache_controller.h"
++#include "history/history.h"
+ #include "data/data_peer.h"
+ #include "data/data_session.h"
+ #include "main/main_session.h"
+@@ -74,8 +76,20 @@ void PerDialogFiltersListController::prepareShadowBan() {
+ 	const auto &shadowBanned = settings.shadowBanIds();
+ 
+ 	for (const auto id : shadowBanned) {
+-		delegate()->peerListAppendRow(std::make_unique<PerDialogFiltersListRow>(id));
++		auto row = std::make_unique<PerDialogFiltersListRow>(id);
++		const auto rawId = std::abs(id);
++		if (const auto from = getPeerFromDialogId(rawId)) {
++			const auto uname = from->username();
++			const auto status = uname.isEmpty()
++				? QString("ID: %1").arg(rawId)
++				: QString("@%1 · ID: %2").arg(uname, QString::number(rawId));
++			row->setCustomStatus(status, false);
++		} else {
++			row->setCustomStatus(QString("ID: %1").arg(rawId), false);
++		}
++		delegate()->peerListAppendRow(std::move(row));
+ 	}
++	delegate()->peerListRefreshRows();
+ }
+ 
+ void PerDialogFiltersListController::prepare() {
+@@ -139,14 +153,19 @@ void PerDialogFiltersListController::rowClicked(not_null<PeerListRow*> peer) {
+ 		_contextMenu->setAttribute(Qt::WA_DeleteOnClose);
+ 
+ 		_contextMenu->addAction(
+-			tr::lng_theme_delete(tr::now),
+-			[=]
++			QString::fromUtf8("Убрать из Shadow Ban"),
++			[=, this]
+ 			{
+-				if (AyuSettings::getInstance().isShadowBanned(did)) {
+-					AyuSettings::getInstance().removeShadowBan(did);
+-				} else {
+-					AyuSettings::getInstance().addShadowBan(did);
++				AyuSettings::getInstance().removeShadowBan(did);
++				if (const auto p = getPeerFromDialogId(std::abs(did))) {
++					if (const auto h = p->owner().historyLoaded(p)) {
++						h->updateChatListExistence();
++					}
+ 				}
++				FiltersCacheController::rebuildCache();
++				FiltersCacheController::fireUpdate();
++				delegate()->peerListRemoveRow(peer);
++				delegate()->peerListRefreshRows();
+ 			},
+ 			&st::menuIconDelete);
+ 
+diff --git a/Telegram/SourceFiles/history/history.cpp b/Telegram/SourceFiles/history/history.cpp
+index 257bf79..bcc6bc6 100644
+--- a/Telegram/SourceFiles/history/history.cpp
++++ b/Telegram/SourceFiles/history/history.cpp
+@@ -23,6 +23,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+ #include "dialogs/ui/dialogs_layout.h"
+ #include "data/business/data_shortcut_messages.h"
+ #include "data/components/credits.h"
++#include "fcodegram/fcodegram_desktop.h"
+ #include "data/components/scheduled_messages.h"
+ #include "data/components/sponsored_messages.h"
+ #include "data/components/top_peers.h"
+@@ -3410,6 +3411,9 @@ bool History::trackUnreadMessages() const {
+ }
+ 
+ bool History::shouldBeInChatList() const {
++	if (Fcodegram::IsPeerShadowBanned(peer)) {
++		return false;
++	}
+ 	if (peer->migrateTo() || !folderKnown()) {
+ 		return false;
+ 	} else if (const auto community = peer->asChannel()
+diff --git a/Telegram/SourceFiles/history/view/history_view_context_menu.cpp b/Telegram/SourceFiles/history/view/history_view_context_menu.cpp
+index 490737b..0b9f674 100644
+--- a/Telegram/SourceFiles/history/view/history_view_context_menu.cpp
++++ b/Telegram/SourceFiles/history/view/history_view_context_menu.cpp
+@@ -23,6 +23,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+ #include "history/view/history_view_list_widget.h"
+ #include "history/view/controls/history_view_suggest_options.h"
+ #include "history/view/history_view_cursor_state.h"
++#include "fcodegram/fcodegram_desktop.h"
+ #include "history/view/history_view_reaction_preview.h"
+ #include "history/history.h"
+ #include "history/history_item.h"
+@@ -1415,6 +1416,9 @@ void AddMessageActions(
+ 		AyuUi::AddUserMessagesAction(menu, request.item);
+ 		AyuUi::AddRepeatMessageAction(menu, request.item, context);
+ 		AyuUi::AddMessageDetailsAction(menu, request.item);
++		Fcodegram::AddCopyPlainTextAction(menu, request.item);
++		Fcodegram::AddCopyNftSlugAction(menu, request.item);
++		Fcodegram::AddShadowBanMessageAction(menu, request.item);
+ 	}
+ 
+ 	AddPostLinkAction(menu, request);
+diff --git a/Telegram/SourceFiles/window/notifications_manager.cpp b/Telegram/SourceFiles/window/notifications_manager.cpp
+index f4434c8..e8f176b 100644
+--- a/Telegram/SourceFiles/window/notifications_manager.cpp
++++ b/Telegram/SourceFiles/window/notifications_manager.cpp
+@@ -23,6 +23,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+ #include "data/notify/data_notify_settings.h"
+ #include "data/stickers/data_custom_emoji.h"
+ #include "data/data_document_media.h"
++#include "fcodegram/fcodegram_desktop.h"
+ #include "data/data_saved_sublist.h"
+ #include "data/data_session.h"
+ #include "data/data_channel.h"
+@@ -318,6 +319,10 @@ System::SkipState System::skipNotification(
+ 		Data::ItemNotification notification) const {
+ 	const auto item = notification.item;
+ 	const auto type = notification.type;
++	if (Fcodegram::IsItemShadowBanned(item)
++		|| Fcodegram::IsPeerShadowBanned(notification.reactionOrVoteSender)) {
++		return { SkipState::Skip };
++	}
+ 	const auto messageType = (type == Data::ItemNotificationType::Message);
+ 	const auto thread = item->maybeNotificationThread();
+ 	if (!thread

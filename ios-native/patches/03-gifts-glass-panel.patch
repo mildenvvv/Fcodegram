@@ -1,0 +1,183 @@
+diff --git a/submodules/TelegramUI/Components/PeerInfo/PeerInfoVisualMediaPaneNode/Sources/GiftsListView.swift b/submodules/TelegramUI/Components/PeerInfo/PeerInfoVisualMediaPaneNode/Sources/GiftsListView.swift
+index 08011565..01ffc779 100644
+--- a/submodules/TelegramUI/Components/PeerInfo/PeerInfoVisualMediaPaneNode/Sources/GiftsListView.swift
++++ b/submodules/TelegramUI/Components/PeerInfo/PeerInfoVisualMediaPaneNode/Sources/GiftsListView.swift
+@@ -75,8 +75,125 @@ final class GiftsListView: UIView {
+         self.statusPromise.get()
+     }
+             
++    private var rawStarsProducts: [ProfileGiftsContext.State.StarGift] = []
+     private var starsProducts: [ProfileGiftsContext.State.StarGift]?
+     private var starsItems: [AnyHashable: (StarGiftReference?, ComponentView<Empty>)] = [:]
++
++    var fcodegramFilterState = FcodegramGiftsGlassHeader.FilterState() {
++        didSet {
++            self.applyFcodegramFilterAndSort(animated: true)
++            let isFiltered = !self.fcodegramFilterState.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
++                || self.fcodegramFilterState.sort != .dateDesc
++                || self.fcodegramFilterState.filter != .all
++            if isFiltered {
++                self.profileGifts.loadMore()
++            }
++        }
++    }
++    var onFcodegramCountsUpdated: ((Int, Int) -> Void)?
++
++    private func applyFcodegramFilterAndSort(animated: Bool) {
++        let source = self.rawStarsProducts
++        let nftCount = source.reduce(into: 0) { count, item in
++            if case .unique = item.gift { count += 1 }
++        }
++        self.onFcodegramCountsUpdated?(source.count, nftCount)
++
++        let query = self.fcodegramFilterState.query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
++        let typeFilter = self.fcodegramFilterState.filter
++        let sortMode = self.fcodegramFilterState.sort
++
++        var filtered = source.filter { item in
++            switch typeFilter {
++            case .all:
++                break
++            case .collectiblesOnly:
++                guard case .unique = item.gift else { return false }
++            case .regularOnly:
++                if case .unique = item.gift { return false }
++            }
++            guard !query.isEmpty else { return true }
++            switch item.gift {
++            case let .unique(u):
++                if u.title.lowercased().contains(query)
++                    || u.slug.lowercased().contains(query)
++                    || "#\(u.number)".contains(query)
++                    || "\(u.number)".contains(query) {
++                    return true
++                }
++                for attr in u.attributes {
++                    switch attr {
++                    case let .model(name, _, _, _):
++                        if name.lowercased().contains(query) { return true }
++                    case let .pattern(name, _, _):
++                        if name.lowercased().contains(query) { return true }
++                    case let .backdrop(name, _, _, _, _, _, _):
++                        if name.lowercased().contains(query) { return true }
++                    case .originalInfo:
++                        break
++                    }
++                }
++                return false
++            case let .generic(g):
++                if let title = g.title, title.lowercased().contains(query) { return true }
++                if let num = item.number, ("#\(num)".contains(query) || "\(num)".contains(query)) { return true }
++                return false
++            }
++        }
++
++        func giftNumber(_ item: ProfileGiftsContext.State.StarGift) -> Int32 {
++            if case let .unique(u) = item.gift { return u.number }
++            return item.number ?? Int32.max
++        }
++        func giftPrice(_ item: ProfileGiftsContext.State.StarGift) -> Int64 {
++            switch item.gift {
++            case let .unique(u): return u.resellStars ?? u.valueUsdAmount ?? 0
++            case let .generic(g): return g.price
++            }
++        }
++        func giftTitle(_ item: ProfileGiftsContext.State.StarGift) -> String {
++            switch item.gift {
++            case let .unique(u): return u.title.lowercased()
++            case let .generic(g): return (g.title ?? "").lowercased()
++            }
++        }
++        func isUnique(_ item: ProfileGiftsContext.State.StarGift) -> Bool {
++            if case .unique = item.gift { return true }
++            return false
++        }
++
++        switch sortMode {
++        case .dateDesc:
++            filtered.sort { $0.date > $1.date }
++        case .dateAsc:
++            filtered.sort { $0.date < $1.date }
++        case .numberAsc:
++            filtered.sort { giftNumber($0) < giftNumber($1) }
++        case .numberDesc:
++            filtered.sort {
++                let a = giftNumber($0) == Int32.max ? -1 : giftNumber($0)
++                let b = giftNumber($1) == Int32.max ? -1 : giftNumber($1)
++                return a > b
++            }
++        case .priceDesc:
++            filtered.sort { giftPrice($0) > giftPrice($1) }
++        case .uniqueFirst:
++            filtered.sort {
++                let ua = isUnique($0), ub = isUnique($1)
++                if ua != ub { return ua && !ub }
++                return $0.date > $1.date
++            }
++        case .collectionAsc:
++            filtered.sort {
++                let ta = giftTitle($0), tb = giftTitle($1)
++                if ta != tb { return ta < tb }
++                return giftNumber($0) < giftNumber($1)
++            }
++        }
++
++        self.starsProducts = filtered
++        let _ = self.updateScrolling(transition: animated ? .easeInOut(duration: 0.2) : .immediate)
++    }
+     
+     private var deletedReferences = Set<StarGiftReference>()
+     private var dustEffectLayer: DustEffectLayer?
+@@ -197,8 +314,15 @@ final class GiftsListView: UIView {
+                 self.starsProducts = stateItems
+                 self.pinnedReferences = Array(stateItems.filter { $0.pinnedToTop }.compactMap { $0.reference })
+             } else {
+-                self.starsProducts = state.filteredGifts
++                self.rawStarsProducts = state.filteredGifts
+                 self.pinnedReferences = Array(state.gifts.filter { $0.pinnedToTop }.compactMap { $0.reference })
++                self.applyFcodegramFilterAndSort(animated: !isFirstTime)
++                let isFiltered = !self.fcodegramFilterState.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
++                    || self.fcodegramFilterState.sort != .dateDesc
++                    || self.fcodegramFilterState.filter != .all
++                if isFiltered, case .ready(canLoadMore: true, _) = state.dataState {
++                    self.profileGifts.loadMore()
++                }
+             }
+             
+             self.resultsAreEmpty = state.filter == .All && state.gifts.isEmpty && state.dataState != .loading
+diff --git a/submodules/TelegramUI/Components/PeerInfo/PeerInfoVisualMediaPaneNode/Sources/PeerInfoGiftsPaneNode.swift b/submodules/TelegramUI/Components/PeerInfo/PeerInfoVisualMediaPaneNode/Sources/PeerInfoGiftsPaneNode.swift
+index ce92654c..f7c60a22 100644
+--- a/submodules/TelegramUI/Components/PeerInfo/PeerInfoVisualMediaPaneNode/Sources/PeerInfoGiftsPaneNode.swift
++++ b/submodules/TelegramUI/Components/PeerInfo/PeerInfoVisualMediaPaneNode/Sources/PeerInfoGiftsPaneNode.swift
+@@ -98,6 +98,7 @@ public final class PeerInfoGiftsPaneNode: ASDisplayNode, PeerInfoPaneNode, PeerI
+     private var receivesPageColor = false
+     private let scrollNode: ASScrollNode
+     private var giftsListView: GiftsListView
++    private let fcodegramGlassHeader = FcodegramGiftsGlassHeader()
+     
+     private let tabSelector = ComponentView<Empty>()
+     public private(set) var currentCollection: GiftCollection = .all
+@@ -753,6 +754,23 @@ public final class PeerInfoGiftsPaneNode: ASDisplayNode, PeerInfoPaneNode, PeerI
+                 })
+             }
+             
++            if self.fcodegramGlassHeader.superview == nil {
++                self.fcodegramGlassHeader.onChange = { [weak self] filterState in
++                    self?.giftsListView.fcodegramFilterState = filterState
++                }
++                self.giftsListView.onFcodegramCountsUpdated = { [weak self] total, nft in
++                    self?.fcodegramGlassHeader.updateCounts(total: total, nftCount: nft)
++                }
++                self.scrollNode.view.addSubview(self.fcodegramGlassHeader)
++            }
++            let fcHeaderHeight = FcodegramGiftsGlassHeader.preferredHeight
++            transition.setFrame(
++                view: self.fcodegramGlassHeader,
++                frame: CGRect(x: params.sideInset, y: topInset, width: params.size.width - params.sideInset * 2.0, height: fcHeaderHeight)
++            )
++            self.scrollNode.view.bringSubviewToFront(self.fcodegramGlassHeader)
++            topInset += fcHeaderHeight + 12.0
++
+             var contentHeight = self.giftsListView.updateScrolling(topInset: topInset, visibleBounds: visibleBounds, transition: transition)
+             
+             var bottomScrollInset: CGFloat = 0.0

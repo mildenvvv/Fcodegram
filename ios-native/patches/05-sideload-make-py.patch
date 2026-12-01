@@ -1,0 +1,61 @@
+diff --git a/build-system/Make/Make.py b/build-system/Make/Make.py
+index 2c266a1a..89e2dde7 100644
+--- a/build-system/Make/Make.py
++++ b/build-system/Make/Make.py
+@@ -50,6 +50,7 @@ class BazelCommandLine:
+         self.show_actions = False
+         self.enable_sandbox = False
+         self.disable_provisioning_profiles = False
++        self.disable_extensions = False
+         self.profile_swift = False
+         self.embed_watch_app = False
+         self.watch_api_id = None
+@@ -145,6 +146,9 @@ class BazelCommandLine:
+     def set_disable_provisioning_profiles(self):
+         self.disable_provisioning_profiles = True
+ 
++    def set_disable_extensions(self):
++        self.disable_extensions = True
++
+     def set_profile_swift(self, value):
+         self.profile_swift = value
+ 
+@@ -309,6 +313,8 @@ class BazelCommandLine:
+ 
+         if self.disable_provisioning_profiles:
+             combined_arguments += ['--//Telegram:disableProvisioningProfiles']
++        if self.disable_extensions:
++            combined_arguments += ['--//Telegram:disableExtensions']
+ 
+         combined_arguments += self.common_args
+         combined_arguments += self.common_build_args
+@@ -670,6 +676,10 @@ def build(bazel, arguments):
+     bazel_command_line.set_show_actions(arguments.showActions)
+     bazel_command_line.set_enable_sandbox(arguments.sandbox)
+     bazel_command_line.set_profile_swift(arguments.profileSwift)
++    if arguments.disableExtensions:
++        bazel_command_line.set_disable_extensions()
++    if arguments.disableProvisioningProfiles:
++        bazel_command_line.set_disable_provisioning_profiles()
+ 
+     bazel_command_line.set_split_swiftmodules(arguments.enableParallelSwiftmoduleGeneration)
+ 
+@@ -1148,6 +1158,18 @@ if __name__ == '__main__':
+         help='Store IPA and DSYM at the specified path after a successful build.',
+         metavar='arguments'
+     )
++    buildParser.add_argument(
++        '--disableExtensions',
++        action='store_true',
++        default=False,
++        help='Disable app extensions for sideload-friendly IPA builds.'
++    )
++    buildParser.add_argument(
++        '--disableProvisioningProfiles',
++        action='store_true',
++        default=False,
++        help='Disable provisioning profile checks for unsigned/sideload builds.'
++    )
+     buildParser.add_argument(
+         '--lock',
+         action='store_true',
