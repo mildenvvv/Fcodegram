@@ -1,0 +1,15 @@
+# Build artifacts & caches
+ios/build/
+windows/dll/build/
+windows/dll/minhook/
+windows/dll/*.dll
+windows/launcher/build/
+windows/launcher/*.exe
+windows/gui_flutter/build/
+windows/gui_flutter/.dart_tool/
+windows/gui_flutter/assets/Patchgram.dll
+windows/gui_flutter/assets/pg_launcher.exe
+*.ipa
+*.zip
+.DS_Store
+__pycache__/

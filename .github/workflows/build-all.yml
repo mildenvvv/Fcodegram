@@ -1,0 +1,71 @@
+name: Build Fcodegram (iOS + Windows)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build-ios-dylib:
+    name: iOS FcodegramTweak.dylib (arm64)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run iOS TL engine unit tests (host clang)
+        run: |
+          clang -Wall -Wextra -Werror -O2 ios/src/fcodegram_ios_tl.c ios/tests/test_ios_engine.c -o /tmp/test_fc_ios
+          /tmp/test_fc_ios
+
+      - name: Compile FcodegramTweak.dylib (arm64 iphoneos)
+        run: |
+          chmod +x ios/scripts/build_dylib_macos.sh
+          ./ios/scripts/build_dylib_macos.sh
+
+      - name: Upload FcodegramTweak.dylib
+        uses: actions/upload-artifact@v4
+        with:
+          name: FcodegramTweak-ios-arm64
+          path: ios/build/FcodegramTweak.dylib
+
+  build-windows-exe:
+    name: Windows Fcodegram (x64)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch MinHook for DLL build
+        run: git clone --depth 1 https://github.com/TsudaKageyu/minhook.git windows/dll/minhook
+
+      - name: Build Fcodegram DLL & Launcher (MSVC x64)
+        shell: cmd
+        run: |
+          cd windows\dll && call build.bat
+          if errorlevel 1 exit /b 1
+          cd ..\launcher && call build.bat
+          if errorlevel 1 exit /b 1
+          copy /Y ..\dll\Patchgram.dll ..\gui_flutter\assets\Patchgram.dll
+          copy /Y ..\launcher\pg_launcher.exe ..\gui_flutter\assets\pg_launcher.exe
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Run Flutter tests & build Windows Release
+        working-directory: windows/gui_flutter
+        run: |
+          flutter pub get
+          flutter test
+          flutter build windows --release
+
+      - name: Package Fcodegram-Windows-x64.zip
+        shell: pwsh
+        run: |
+          Compress-Archive -Path windows/gui_flutter/build/windows/x64/runner/Release/* -DestinationPath Fcodegram-Windows-x64.zip -Force
+
+      - name: Upload Fcodegram-Windows-x64.zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: Fcodegram-Windows-x64
+          path: Fcodegram-Windows-x64.zip
