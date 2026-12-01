@@ -84,6 +84,10 @@ def repack(base_ipa: Path, out_ipa: Path, dylib: Path | None, icon_png: Path | N
                 pl = plistlib.loads(data)
                 pl["CFBundleDisplayName"] = app_name
                 pl["CFBundleName"] = app_name
+                # Strip foreign AltStore Team ID suffix (e.g. app.missed.messenger.7JUF8P4UF8 -> app.missed.messenger)
+                alt_bid = pl.pop("ALTBundleIdentifier", None)
+                if alt_bid:
+                    pl["CFBundleIdentifier"] = alt_bid
                 data = plistlib.dumps(pl, fmt=plistlib.FMT_BINARY)
             elif name == "Payload/Telegram.app/Telegram" and dylib and dylib.exists():
                 data = inject_lc_load_dylib(data, dylib_load)

@@ -1,4 +1,4 @@
-name: Build Fcodegram (iOS + Windows)
+name: Build Fcodegram v2.0 (iOS + Windows Desktop)
 
 on:
   workflow_dispatch:
@@ -28,41 +28,31 @@ jobs:
           name: FcodegramTweak-ios-arm64
           path: ios/build/FcodegramTweak.dylib
 
-  build-windows-exe:
-    name: Windows Fcodegram (x64)
+  build-windows-desktop:
+    name: Windows Fcodegram Desktop (x64, Telegram Web Glass)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Fetch MinHook for DLL build
-        run: git clone --depth 1 https://github.com/TsudaKageyu/minhook.git windows/dll/minhook
-
-      - name: Build Fcodegram DLL & Launcher (MSVC x64)
-        shell: cmd
-        run: |
-          cd windows\dll && call build.bat
-          if errorlevel 1 exit /b 1
-          cd ..\launcher && call build.bat
-          if errorlevel 1 exit /b 1
-          copy /Y ..\dll\Patchgram.dll ..\gui_flutter\assets\Patchgram.dll
-          copy /Y ..\launcher\pg_launcher.exe ..\gui_flutter\assets\pg_launcher.exe
-
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
         with:
-          channel: stable
+          node-version: '20'
 
-      - name: Run Flutter tests & build Windows Release
-        working-directory: windows/gui_flutter
+      - name: Install & Build Fcodegram Desktop (Electron x64)
+        working-directory: windows/desktop
         run: |
-          flutter pub get
-          flutter test
-          flutter build windows --release
+          node --check main.js
+          node --check preload.js
+          node --check inject/fcodegram_web.js
+          npm install
+          npm run build:win
 
-      - name: Package Fcodegram-Windows-x64.zip
+      - name: Package Fcodegram-Windows-x64.zip (with .lnk creator)
         shell: pwsh
         run: |
-          Compress-Archive -Path windows/gui_flutter/build/windows/x64/runner/Release/* -DestinationPath Fcodegram-Windows-x64.zip -Force
+          Copy-Item windows/desktop/Create-Shortcut.bat windows/desktop/dist/win-unpacked/Create-Shortcut.bat -Force
+          Compress-Archive -Path windows/desktop/dist/win-unpacked/* -DestinationPath Fcodegram-Windows-x64.zip -Force
 
       - name: Upload Fcodegram-Windows-x64.zip
         uses: actions/upload-artifact@v4

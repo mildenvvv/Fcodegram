@@ -1,0 +1,37 @@
+{
+  "name": "fcodegram-desktop",
+  "version": "2.0.0",
+  "description": "Fcodegram Desktop — Telegram Web macOS-style Glass Client with Benzinogram UI, Anti-Delete, Shadow Ban & Gift Tools",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build:win": "electron-builder --win dir --x64"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.fcodegram.desktop",
+    "productName": "Fcodegram",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "styles/**/*",
+      "inject/**/*",
+      "assets/**/*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "dir",
+          "arch": ["x64"]
+        }
+      ],
+      "signAndEditExecutable": false
+    }
+  }
+}

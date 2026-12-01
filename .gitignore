@@ -11,5 +11,8 @@ windows/gui_flutter/assets/Patchgram.dll
 windows/gui_flutter/assets/pg_launcher.exe
 *.ipa
 *.zip
+*.bak.*
+windows/desktop/node_modules/
+windows/desktop/dist/
 .DS_Store
 __pycache__/

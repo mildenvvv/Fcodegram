@@ -1,0 +1,579 @@
+/* Fcodegram Desktop v2.0 — macOS Liquid Glass + Benzinogram OLED / Patchgram Purple Theme (60fps GPU) */
+
+:root {
+  --fc-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --fc-accent: #8774e1;
+  --fc-accent-soft: rgba(135, 116, 225, 0.22);
+  --fc-bg-oled: #000000;
+  --fc-card: #161618;
+  --fc-card-hover: #1f1f23;
+  --fc-border: rgba(255, 255, 255, 0.085);
+  --fc-green: #34c759;
+}
+
+/* Custom thin frameless titlebar drag area */
+#fc-titlebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 32px;
+  z-index: 99990;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 148px 0 14px;
+  background: rgba(11, 11, 15, 0.92);
+  backdrop-filter: blur(18px);
+  -webkit-app-region: drag;
+  user-select: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+body.fc-theme-oled #fc-titlebar {
+  background: rgba(0, 0, 0, 0.95);
+}
+
+#fc-titlebar .fc-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 600 12.5px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+  color: rgba(255, 255, 255, 0.92);
+  letter-spacing: 0.2px;
+}
+
+#fc-titlebar .fc-brand-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--fc-accent);
+  box-shadow: 0 0 10px var(--fc-accent);
+}
+
+body.fc-theme-oled #fc-titlebar .fc-brand-dot {
+  background: #ffffff;
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.5);
+}
+
+#fc-open-btn {
+  -webkit-app-region: no-drag;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.07);
+  color: #fff;
+  font: 600 11.5px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  cursor: pointer;
+  transition: transform 0.18s var(--fc-ease), background 0.18s var(--fc-ease);
+}
+
+#fc-open-btn:hover {
+  background: rgba(135, 116, 225, 0.28);
+  transform: translateY(-0.5px);
+}
+
+#fc-open-btn:active {
+  transform: scale(0.96);
+}
+
+/* Push Telegram app cleanly below 32px titlebar */
+body.fc-mounted #page-chats,
+body.fc-mounted .whole {
+  padding-top: 32px !important;
+  box-sizing: border-box !important;
+}
+
+/* ---- macOS Floating Glass Layout (like Kurganium / macOS Liquid Glass) ---- */
+body.fc-macos-ui {
+  background: #0a0a0d !important;
+}
+
+body.fc-theme-oled.fc-macos-ui {
+  background: #000000 !important;
+}
+
+body.fc-macos-ui #column-left {
+  margin: 10px 6px 10px 10px !important;
+  height: calc(100% - 20px) !important;
+  border-radius: 20px !important;
+  border: 1px solid var(--fc-border) !important;
+  background: rgba(20, 20, 24, 0.88) !important;
+  backdrop-filter: blur(22px) !important;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.48) !important;
+  overflow: hidden !important;
+  transition: transform 0.28s var(--fc-ease), box-shadow 0.28s var(--fc-ease) !important;
+}
+
+body.fc-theme-oled.fc-macos-ui #column-left {
+  background: rgba(12, 12, 14, 0.96) !important;
+}
+
+body.fc-macos-ui .chatlist-chat {
+  border-radius: 14px !important;
+  margin: 2px 6px !important;
+  transition: background-color 0.18s var(--fc-ease), transform 0.18s var(--fc-ease) !important;
+}
+
+body.fc-macos-ui .chatlist-chat:hover {
+  transform: translateX(2px);
+}
+
+/* Purple Patchgram / Kurganium accent (Screenshot 1) */
+body.fc-theme-purple {
+  --primary-color: #8774e1 !important;
+  --primary-text-color: #8774e1 !important;
+  --message-out-background-color: #7c67dc !important;
+  --message-out-primary-color: #ffffff !important;
+  --surface-color: #141418 !important;
+  --background-color-true: #0b0b0f !important;
+}
+
+body.fc-theme-purple .chatlist-chat.active {
+  background: linear-gradient(135deg, #8b78e6, #735fd6) !important;
+  box-shadow: 0 4px 16px rgba(135, 116, 225, 0.32) !important;
+}
+
+/* Benzinogram Pure OLED Dark Theme */
+body.fc-theme-oled {
+  --surface-color: #000000 !important;
+  --background-color-true: #000000 !important;
+  --primary-color: #ffffff !important;
+}
+
+body.fc-theme-oled .chat-background-item {
+  filter: brightness(0.45) contrast(1.15);
+}
+
+/* Floating glass chat topbar & composer */
+body.fc-macos-ui .chat .sidebar-header.topbar {
+  margin: 10px 12px 0 12px !important;
+  width: calc(100% - 24px) !important;
+  border-radius: 18px !important;
+  border: 1px solid var(--fc-border) !important;
+  background: rgba(20, 20, 24, 0.78) !important;
+  backdrop-filter: blur(22px) !important;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.35) !important;
+}
+
+body.fc-macos-ui .chat-input-container .rows-wrapper {
+  border-radius: 22px !important;
+  border: 1px solid var(--fc-border) !important;
+  background: rgba(22, 22, 26, 0.86) !important;
+  backdrop-filter: blur(20px) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32) !important;
+}
+
+body.fc-macos-ui .bubble {
+  transition: opacity 0.22s var(--fc-ease), transform 0.22s var(--fc-ease) !important;
+}
+
+/* ---- Anti-Delete: Dimmed Bubble + Small Broom 🧹 Next to Timestamp ---- */
+.bubble.fc-deleted {
+  opacity: 0.56 !important;
+  filter: saturate(0.65) brightness(0.84) !important;
+}
+
+.bubble.fc-deleted .bubble-content {
+  outline: 1px dashed rgba(255, 255, 255, 0.14);
+}
+
+.fc-broom {
+  display: inline-block;
+  margin-right: 4px;
+  font-size: 11px;
+  line-height: 1;
+  opacity: 0.92;
+  vertical-align: -1px;
+  user-select: none;
+}
+
+.fc-ttl-tag {
+  display: inline-block;
+  margin-right: 4px;
+  font-size: 11px;
+  opacity: 0.85;
+}
+
+/* ---- Copy Protected Content (strip noforwards) ---- */
+body.fc-noforwards .bubble,
+body.fc-noforwards .message,
+body.fc-noforwards .bubbles {
+  -webkit-user-select: text !important;
+  user-select: text !important;
+}
+
+/* ---- Disable Media Spoilers ---- */
+body.fc-no-spoilers .media-spoiler-container,
+body.fc-no-spoilers .spoiler-canvas,
+body.fc-no-spoilers .spoiler {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* ---- Hide Stories / Ads / Birthdays ---- */
+body.fc-hide-stories .stories-list,
+body.fc-hide-stories #stories-list {
+  display: none !important;
+}
+
+body.fc-no-ads .sponsored-message,
+body.fc-no-ads .bubble.is-sponsored {
+  display: none !important;
+}
+
+.fc-shadow-hidden {
+  display: none !important;
+}
+
+/* ---- Gift Slug Card inside Message ---- */
+.fc-gift-card {
+  margin-top: 6px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(135, 116, 225, 0.24), rgba(22, 22, 28, 0.92));
+  border: 1px solid rgba(135, 116, 225, 0.42);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #fff;
+  text-decoration: none;
+  transition: transform 0.18s var(--fc-ease), border-color 0.18s var(--fc-ease);
+}
+
+.fc-gift-card:hover {
+  transform: translateY(-1px);
+  border-color: rgba(168, 150, 255, 0.78);
+}
+
+.fc-gift-card .fc-gift-ico {
+  font-size: 22px;
+}
+
+.fc-gift-card .fc-gift-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fc-gift-card .fc-gift-title {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.fc-gift-card .fc-gift-sub {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.65);
+}
+
+/* ---- Profile Gift Search & Sort Bar ---- */
+.fc-gift-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  margin: 6px 8px;
+  border-radius: 14px;
+  background: rgba(22, 22, 24, 0.92);
+  border: 1px solid var(--fc-border);
+  backdrop-filter: blur(16px);
+}
+
+.fc-gift-toolbar input {
+  flex: 1;
+  min-width: 0;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  color: #fff;
+  padding: 6px 10px;
+  font-size: 12.5px;
+  outline: none;
+}
+
+.fc-gift-toolbar select {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  color: #fff;
+  padding: 6px 8px;
+  font-size: 12px;
+  outline: none;
+  cursor: pointer;
+}
+
+/* ---- Benzinogram-Style Settings Modal (Pure OLED #000000 + #161618 Cards) ---- */
+#fc-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  background: rgba(0, 0, 0, 0.68);
+  backdrop-filter: blur(14px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s var(--fc-ease);
+}
+
+#fc-modal-backdrop.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+#fc-modal {
+  width: 430px;
+  max-width: 94vw;
+  max-height: 86vh;
+  background: #000000;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 26px;
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.85);
+  color: #ffffff;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transform: scale(0.95) translateY(10px);
+  transition: transform 0.24s var(--fc-ease);
+}
+
+#fc-modal-backdrop.open #fc-modal {
+  transform: scale(1) translateY(0);
+}
+
+.fc-m-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px 8px;
+}
+
+.fc-m-btn-round {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-size: 16px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s;
+}
+
+.fc-m-btn-round:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.fc-m-title {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.fc-m-body {
+  padding: 4px 16px 20px;
+  overflow-y: auto;
+}
+
+.fc-hero {
+  text-align: center;
+  padding: 8px 0 18px;
+}
+
+.fc-hero-icon {
+  font-size: 38px;
+  margin-bottom: 6px;
+}
+
+.fc-hero-name {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.3px;
+}
+
+.fc-hero-ver {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.5);
+  margin-top: 2px;
+}
+
+.fc-sec-lbl {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.6px;
+  color: rgba(255, 255, 255, 0.45);
+  padding: 12px 12px 6px;
+  text-transform: uppercase;
+}
+
+.fc-card {
+  background: var(--fc-card);
+  border-radius: 20px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.fc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 15px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  transition: background 0.15s;
+}
+
+.fc-row:last-child {
+  border-bottom: none;
+}
+
+.fc-row.clickable {
+  cursor: pointer;
+}
+
+.fc-row.clickable:hover {
+  background: var(--fc-card-hover);
+}
+
+.fc-row-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.fc-row-ico {
+  width: 22px;
+  text-align: center;
+  font-size: 16px;
+  opacity: 0.92;
+  flex-shrink: 0;
+}
+
+.fc-row-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.fc-row-title {
+  font-size: 14.5px;
+  font-weight: 500;
+  color: #fff;
+}
+
+.fc-row-sub {
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.48);
+  margin-top: 2px;
+}
+
+.fc-chev {
+  color: rgba(255, 255, 255, 0.35);
+  font-size: 15px;
+}
+
+/* iOS Green Toggle Switch */
+.fc-sw {
+  position: relative;
+  width: 44px;
+  height: 26px;
+  flex-shrink: 0;
+}
+
+.fc-sw input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.fc-sw span {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  cursor: pointer;
+  transition: background 0.2s var(--fc-ease);
+}
+
+.fc-sw span::before {
+  content: "";
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  left: 2px;
+  top: 2px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  transition: transform 0.2s var(--fc-ease);
+}
+
+.fc-sw input:checked + span {
+  background: var(--fc-green);
+}
+
+.fc-sw input:checked + span::before {
+  transform: translateX(18px);
+}
+
+.fc-inline-input {
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px;
+}
+
+.fc-inline-input input {
+  flex: 1;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  padding: 8px 10px;
+  color: #fff;
+  font-size: 13px;
+  outline: none;
+}
+
+.fc-inline-input button {
+  background: var(--fc-accent);
+  border: none;
+  border-radius: 12px;
+  color: #fff;
+  font-weight: 600;
+  padding: 0 14px;
+  cursor: pointer;
+}
+
+.fc-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 12px 12px;
+}
+
+.fc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.09);
+  font-size: 12px;
+}
+
+.fc-chip button {
+  background: none;
+  border: none;
+  color: #ff6b6b;
+  cursor: pointer;
+  font-weight: 700;
+  padding: 0;
+}
