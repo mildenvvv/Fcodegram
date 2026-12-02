@@ -1,0 +1,144 @@
+diff --git a/Telegram/BUILD b/Telegram/BUILD
+index a1b2c3d4..e5f6a7b8 100644
+--- a/Telegram/BUILD
++++ b/Telegram/BUILD
+@@ -1803,7 +1803,7 @@ plist_fragment(
+     <key>CFBundleDevelopmentRegion</key>
+     <string>en</string>
+     <key>CFBundleDisplayName</key>
+-    <string>Telegram</string>
++    <string>Fcodegram</string>
+     <key>CFBundleIdentifier</key>
+     <string>{telegram_bundle_id}</string>
+     <key>CFBundleName</key>
+diff --git a/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/Actions/ProfileMenuPresenter.swift b/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/Actions/ProfileMenuPresenter.swift
+index 11223344..55667788 100644
+--- a/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/Actions/ProfileMenuPresenter.swift
++++ b/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/Actions/ProfileMenuPresenter.swift
+@@ -1,6 +1,7 @@
+ import Foundation
+ import UIKit
+ import AsyncDisplayKit
++import AppBundle
+ import Display
+ import SwiftSignalKit
+ import TelegramCore
+@@ -212,6 +213,34 @@ final class ProfileMenuPresenter {
+                 }
+             }
+         }
++        let fcIsMoreMenu = entries.contains { entry in
++            if case let .item(it) = entry {
++                switch it.kind {
++                case .changeWallpaper, .startSecretChat, .shareContact, .sendGift:
++                    return true
++                default:
++                    return false
++                }
++            }
++            return false
++        }
++        if fcIsMoreMenu, case let .user(fcUser) = self.environment.userPeer, fcUser.id != self.environment.context.account.peerId {
++            let fcPeerId = fcUser.id.toInt64()
++            let fcIsBanned = FcodegramStore.shared.isShadowBanned(fcPeerId)
++            let fcTitle = fcIsBanned ? "Убрать из Shadow Ban" : "Shadow Ban"
++            let fcDisplayName = [fcUser.firstName, fcUser.lastName].compactMap { $0 }.joined(separator: " ")
++            let fcUsername = fcUser.addressName
++            result.append(.action(ContextMenuActionItem(text: fcTitle, textColor: fcIsBanned ? .primary : .destructive, icon: { theme in
++                generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Restrict"), color: fcIsBanned ? theme.contextMenu.primaryColor : theme.contextMenu.destructiveColor)
++            }, action: { _, f in
++                f(.dismissWithoutContent)
++                let _ = FcodegramStore.shared.toggleShadowBan(
++                    peerId: fcPeerId,
++                    displayName: fcDisplayName.isEmpty ? "ID \(fcUser.id.id._internalGetInt64Value())" : fcDisplayName,
++                    username: fcUsername
++                )
++            })))
++        }
+         return result
+     }
+ 
+diff --git a/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/ProfileScreenComponent.swift b/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/ProfileScreenComponent.swift
+index 22334455..66778899 100644
+--- a/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/ProfileScreenComponent.swift
++++ b/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/ProfileScreenComponent.swift
+@@ -1358,7 +1358,24 @@ final class ProfileScreenComponent: Component {
+                 }
+                 // The rows' text is built in the sentinel colours, the same in both looks; the cards draw it in `cardColors`
+                 // as layers whose colours animate on the look switch (`ProfileInfoRowView.tinted`).
+-                let infoRows = ProfileScreenComponent.infoRows(content.infoRows, rowContext: snapshot.rowContext, textContext: textContext, strings: environment.strings, colors: .textSentinels)
++                var infoRows = ProfileScreenComponent.infoRows(content.infoRows, rowContext: snapshot.rowContext, textContext: textContext, strings: environment.strings, colors: .textSentinels)
++                if FcodegramStore.shared.showPeerIdAndRegDate, case let .user(fcUser) = component.data?.peer {
++                    let rawUid = fcUser.id.id._internalGetInt64Value()
++                    let dcVal: Int? = (fcUser.profileImageRepresentations.first?.resource as? CloudPeerPhotoSizeMediaResource)?.datacenterId
++                        ?? (fcUser.profileImageRepresentations.first?.resource as? CloudPhotoSizeMediaResource)?.datacenterId
++                    let dcStr = dcVal.map { "DC\($0)" } ?? "DC?"
++                    let regStr = FcodegramStore.estimateRegistrationDate(userId: rawUid)
++                    let fcRow = ProfileInfoCardView.Row(
++                        id: "fcodegram.meta",
++                        label: "ID · DC · Регистрация",
++                        value: NSAttributedString(string: "\(rawUid) · \(dcStr) · \(regStr)", attributes: [
++                            .font: Font.regular(component.presentationData.listsFontSize.itemListBaseFontSize),
++                            .foregroundColor: ProfileInfoCardView.textSentinels.accentAction
++                        ]),
++                        accessibilityLabel: "ID \(rawUid)"
++                    )
++                    infoRows.insert((row: fcRow, interaction: ProfileRowInteraction(tap: .none, menu: [])), at: 0)
++                }
+                 var infoInteractions = Dictionary(infoRows.map { ($0.row.id, $0.interaction) }, uniquingKeysWith: { first, _ in first })
+                 let infoRowHeights = self.infoCardView.measure(rows: infoRows.map(\.row), width: cardWidth, context: component.context, theme: theme, colors: cardColors, transition: transition)
+                 let encryptionKeyImage = component.data?.encryptionKeyFingerprint.flatMap { secretChatKeyImage($0, size: CGSize(width: 24.0, height: 24.0)) }
+diff --git a/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/Settings/SettingsActions.swift b/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/Settings/SettingsActions.swift
+index 33445566..778899aa 100644
+--- a/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/Settings/SettingsActions.swift
++++ b/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/Settings/SettingsActions.swift
+@@ -27,6 +27,7 @@ enum SettingsDestination {
+     case avatar
+     case edit
+     case proxy
++    case fcodegram
+     case profile
+     case stories
+     case savedMessages
+@@ -128,6 +129,8 @@ extension SettingsScreen {
+             self.activateEdit()
+         case .proxy:
+             self.push(proxySettingsController(context: context))
++        case .fcodegram:
++            self.trimPush(FcodegramSettingsViewController(context: context))
+         case .profile:
+             guard let peer = self.currentData?.peer else {
+                 return
+diff --git a/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/Settings/SettingsRowViews.swift b/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/Settings/SettingsRowViews.swift
+index 44556677..8899aabb 100644
+--- a/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/Settings/SettingsRowViews.swift
++++ b/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/Settings/SettingsRowViews.swift
+@@ -189,6 +189,17 @@ enum SettingsRowBuilder {
+                     }
+                     cardRows.append(disclosure("proxy", icon: PresentationResourcesSettings.proxy, title: strings.Settings_Proxy, value: .text(label), destination: .proxy))
+                 case .savedMessages:
++                    let fcAirplaneIcon: UIImage? = {
++                        let size = CGSize(width: 29.0, height: 29.0)
++                        return UIGraphicsImageRenderer(size: size).image { _ in
++                            UIColor(red: 0.15, green: 0.56, blue: 0.96, alpha: 1.0).setFill()
++                            UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 7.0).fill()
++                            if let sym = UIImage(systemName: "paperplane.fill")?.withTintColor(.white, renderingMode: .alwaysOriginal) {
++                                sym.draw(in: CGRect(x: 6.0, y: 6.0, width: 17.0, height: 17.0))
++                            }
++                        }
++                    }()
++                    cardRows.append(disclosure("fcodegram", icon: fcAirplaneIcon, title: "Fcodegram", destination: .fcodegram))
+                     cardRows.append(disclosure("savedMessages", icon: PresentationResourcesSettings.savedMessages, title: strings.Settings_SavedMessages, destination: .savedMessages))
+                 case .recentCalls:
+                     cardRows.append(disclosure("recentCalls", icon: PresentationResourcesSettings.recentCalls, title: strings.CallSettings_RecentCalls, destination: .recentCalls))
+@@ -237,7 +248,9 @@ enum SettingsRowBuilder {
+                 case .business:
+                     cardRows.append(disclosure("business", icon: PresentationResourcesSettings.business, title: strings.Settings_Business, destination: .businessSetup))
+                 case .sendGift:
+-                    cardRows.append(disclosure("sendGift", icon: PresentationResourcesSettings.premiumGift, title: strings.Settings_SendGift, destination: .premiumGift))
++                    if !FcodegramStore.shared.hideGiftPremium {
++                        cardRows.append(disclosure("sendGift", icon: PresentationResourcesSettings.premiumGift, title: strings.Settings_SendGift, destination: .premiumGift))
++                    }
+                 case .passport:
+                     cardRows.append(disclosure("passport", icon: PresentationResourcesSettings.passport, title: strings.Settings_Passport, destination: .passport))
+                 case .watch:

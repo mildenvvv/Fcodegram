@@ -46,6 +46,10 @@ def main():
             os.path.join(target, "submodules", "TelegramUI", "Components", "PeerInfo", "PeerInfoScreen", "Sources", "FcodegramSettingsController.swift"),
         ),
         (
+            os.path.join(ios_dir, "UI", "FcodegramSettingsController.swift"),
+            os.path.join(target, "submodules", "TelegramUI", "Components", "PeerInfo", "ProfileScreen", "Sources", "Settings", "FcodegramSettingsController.swift"),
+        ),
+        (
             os.path.join(ios_dir, "UI", "FcodegramGiftsGlassHeader.swift"),
             os.path.join(target, "submodules", "TelegramUI", "Components", "PeerInfo", "PeerInfoVisualMediaPaneNode", "Sources", "FcodegramGiftsGlassHeader.swift"),
         ),
