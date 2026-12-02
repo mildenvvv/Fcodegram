@@ -109,7 +109,7 @@ diff --git a/submodules/TelegramUI/Components/ChatMediaEditorScreen/Sources/Chat
 index 4b64c12a..910c3e7d 100644
 --- a/submodules/TelegramUI/Components/ChatMediaEditorScreen/Sources/ChatMediaEditorScreenCover.swift
 +++ b/submodules/TelegramUI/Components/ChatMediaEditorScreen/Sources/ChatMediaEditorScreenCover.swift
-@@ -151,7 +151,8 @@ extension ChatMediaEditorScreen.Node {
+@@ -151,6 +151,7 @@ extension ChatMediaEditorScreen.Node {
      }
  
      private func clampedCoverPosition(_ position: Double) -> Double {
@@ -118,4 +118,16 @@ index 4b64c12a..910c3e7d 100644
 +        let duration: Double = trackDuration ?? self.subject.duration
          return chatMediaEditorCoverClampedPosition(position, trimRange: self.mediaEditor.values.videoTrimRange, duration: duration)
      }
+diff --git a/submodules/TelegramUI/Components/ShareScreen/BUILD b/submodules/TelegramUI/Components/ShareScreen/BUILD
+index 8e12a3b4..71c9d4e5 100644
+--- a/submodules/TelegramUI/Components/ShareScreen/BUILD
++++ b/submodules/TelegramUI/Components/ShareScreen/BUILD
+@@ -10,6 +10,7 @@ swift_library(
+     ]),
+     copts = [
+         "-warnings-as-errors",
++        "-Onone",
+     ],
+     deps = [
+         "//submodules/AsyncDisplayKit",
  
