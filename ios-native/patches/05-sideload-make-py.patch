@@ -1,5 +1,5 @@
 diff --git a/build-system/Make/Make.py b/build-system/Make/Make.py
-index 2c266a1a..89e2dde7 100644
+index 2c266a1a..44fcc2c6 100644
 --- a/build-system/Make/Make.py
 +++ b/build-system/Make/Make.py
 @@ -50,6 +50,7 @@ class BazelCommandLine:
@@ -29,7 +29,28 @@ index 2c266a1a..89e2dde7 100644
  
          combined_arguments += self.common_args
          combined_arguments += self.common_build_args
-@@ -670,6 +676,10 @@ def build(bazel, arguments):
+@@ -498,12 +504,16 @@ def resolve_configuration(base_path, bazel_command_line: BazelCommandLine, argum
+         provisioning_profiles_path=provisioning_path,
+         additional_codesigning_output_path=additional_codesigning_output_path
+     )
+-    if codesigning_data.aps_environment is None:
+-        print('Could not find a valid aps-environment entitlement in the provided provisioning profiles')
+-        sys.exit(1)
++    aps_environment = codesigning_data.aps_environment
++    if aps_environment is None:
++        if getattr(arguments, 'disableProvisioningProfiles', False):
++            aps_environment = 'development'
++        else:
++            print('Could not find a valid aps-environment entitlement in the provided provisioning profiles')
++            sys.exit(1)
+ 
+     if bazel_command_line is not None:
+-        build_configuration.write_to_variables_file(bazel_path=bazel_command_line.bazel, use_xcode_managed_codesigning=codesigning_data.use_xcode_managed_codesigning, aps_environment=codesigning_data.aps_environment, path=configuration_repository_path + '/variables.bzl', has_widget_runtime_profile=os.path.exists(provisioning_path + '/WidgetRuntime.mobileprovision'))
++        build_configuration.write_to_variables_file(bazel_path=bazel_command_line.bazel, use_xcode_managed_codesigning=codesigning_data.use_xcode_managed_codesigning, aps_environment=aps_environment, path=configuration_repository_path + '/variables.bzl', has_widget_runtime_profile=os.path.exists(provisioning_path + '/WidgetRuntime.mobileprovision'))
+ 
+     provisioning_profile_files = []
+     for file_name in os.listdir(provisioning_path):
+@@ -670,6 +680,10 @@ def build(bazel, arguments):
      bazel_command_line.set_show_actions(arguments.showActions)
      bazel_command_line.set_enable_sandbox(arguments.sandbox)
      bazel_command_line.set_profile_swift(arguments.profileSwift)
@@ -40,7 +61,7 @@ index 2c266a1a..89e2dde7 100644
  
      bazel_command_line.set_split_swiftmodules(arguments.enableParallelSwiftmoduleGeneration)
  
-@@ -1148,6 +1158,18 @@ if __name__ == '__main__':
+@@ -1148,6 +1162,18 @@ if __name__ == '__main__':
          help='Store IPA and DSYM at the specified path after a successful build.',
          metavar='arguments'
      )
