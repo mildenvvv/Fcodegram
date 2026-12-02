@@ -1,5 +1,5 @@
 diff --git a/Telegram/build/prepare/prepare.py b/Telegram/build/prepare/prepare.py
-index c71d293..516e3f0 100644
+index c71d293..89ac24b 100644
 --- a/Telegram/build/prepare/prepare.py
 +++ b/Telegram/build/prepare/prepare.py
 @@ -478,7 +478,7 @@ win:
@@ -11,3 +11,11 @@ index c71d293..516e3f0 100644
          mingw-w64-x86_64-gperf ^
          mingw-w64-x86_64-nasm ^
          mingw-w64-x86_64-perl ^
+@@ -783,6 +783,7 @@ winarm:
+     echo armasm64 fails with 'syntax error in expression: tbnz x14, #4, 8f' as if this instruction is unknown/unsupported.
+     git revert --no-edit d503bb0ccaf104b2f13da0f092e09cc9411b3297
+ win:
++    python -c "import re; p='include/compat/msvc/stdatomic.h'; s=open(p).read(); s=re.sub(r'__has_include_next\s*\([^)]*\)', '0', s); open(p,'w').write(s)"
+     set FILE=cross-file.txt
+     echo [binaries] > %FILE%
+     echo c = 'cl' >> %FILE%

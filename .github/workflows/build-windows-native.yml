@@ -63,14 +63,15 @@ jobs:
         run: |
           python "$PWD\fcodegram\windows-native\apply.py" "C:\fc_build\tdesktop"
 
-      - name: Cache prepared Windows libraries
-        uses: actions/cache@v4
+      - name: Restore prepared Windows libraries cache
+        uses: actions/cache/restore@v4
         with:
           path: |
             C:\fc_build\Libraries
             C:\fc_build\ThirdParty
-          key: win64-fc-deps-${{ hashFiles('fcodegram/windows-native/upstream.json') }}
+          key: win64-fc-deps-${{ hashFiles('fcodegram/windows-native/upstream.json', 'fcodegram/windows-native/patches/05-fix-msys2-diffutils.patch') }}-${{ github.run_id }}
           restore-keys: |
+            win64-fc-deps-${{ hashFiles('fcodegram/windows-native/upstream.json', 'fcodegram/windows-native/patches/05-fix-msys2-diffutils.patch') }}-
             win64-fc-deps-
 
       - name: Prepare tdesktop/AyuGram Windows x64 dependencies
@@ -78,6 +79,16 @@ jobs:
         working-directory: C:\fc_build
         run: |
           call tdesktop\Telegram\build\prepare\win.bat
+
+      - name: Save prepared Windows libraries cache (always)
+        if: always()
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: |
+            C:\fc_build\Libraries
+            C:\fc_build\ThirdParty
+          key: win64-fc-deps-${{ hashFiles('fcodegram/windows-native/upstream.json', 'fcodegram/windows-native/patches/05-fix-msys2-diffutils.patch') }}-${{ github.run_id }}
 
       - name: Configure & Build Fcodegram.exe (Release x64)
         shell: cmd
