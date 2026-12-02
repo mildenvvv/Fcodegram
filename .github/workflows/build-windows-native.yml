@@ -7,7 +7,7 @@ jobs:
   build-windows-native:
     name: Native AyuGramDesktop + Fcodegram (Windows x64)
     runs-on: windows-latest
-    timeout-minutes: 180
+    timeout-minutes: 350
 
     steps:
       - name: Verify Telegram API secrets
