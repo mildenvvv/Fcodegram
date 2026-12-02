@@ -61,6 +61,45 @@ jobs:
         run: |
           python3 fcodegram/ios-native/apply.py Telegram-iOS
 
+      - name: Refresh expired fake-codesigning profiles (2030)
+        run: |
+          python3 - <<'PY'
+          import datetime, glob, os, plistlib, shutil, subprocess, tempfile
+
+          base = "Telegram-iOS/build-system/fake-codesigning"
+          p12 = os.path.join(base, "certs", "SelfSigned.p12")
+          openssl = shutil.which("openssl")
+          for cand in ("/opt/homebrew/opt/openssl@3/bin/openssl", "/usr/local/opt/openssl@3/bin/openssl"):
+              if os.path.exists(cand):
+                  openssl = cand
+                  break
+          ver = subprocess.check_output([openssl, "version"], text=True)
+          print("Using:", openssl, ver.strip())
+          legacy = ["-legacy"] if "OpenSSL 3." in ver else []
+
+          with tempfile.TemporaryDirectory() as td:
+              cert_pem = os.path.join(td, "cert.pem")
+              key_pem = os.path.join(td, "key.pem")
+              subprocess.run([openssl, "pkcs12", "-in", p12, "-passin", "pass:", "-clcerts", "-nokeys"] + legacy + ["-out", cert_pem], check=True)
+              subprocess.run([openssl, "pkcs12", "-in", p12, "-passin", "pass:", "-nocerts", "-nodes"] + legacy + ["-out", key_pem], check=True)
+
+              for mp in sorted(glob.glob(os.path.join(base, "profiles", "*.mobileprovision"))):
+                  raw = open(mp, "rb").read()
+                  start = raw.index(b"<?xml")
+                  end = raw.index(b"</plist>") + len(b"</plist>")
+                  pl = plistlib.loads(raw[start:end])
+                  pl["ExpirationDate"] = datetime.datetime(2030, 12, 31, 0, 0, 0)
+                  xml_path = os.path.join(td, os.path.basename(mp) + ".plist")
+                  with open(xml_path, "wb") as f:
+                      plistlib.dump(pl, f, fmt=plistlib.FMT_XML)
+                  subprocess.run([
+                      openssl, "cms", "-sign", "-nodetach", "-binary",
+                      "-in", xml_path, "-signer", cert_pem, "-inkey", key_pem,
+                      "-outform", "DER", "-out", mp
+                  ], check=True)
+                  print("Refreshed:", os.path.basename(mp))
+          PY
+
       - name: Generate sideload build configuration
         env:
           TG_API_ID: ${{ secrets.TG_API_ID }}
