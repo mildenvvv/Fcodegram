@@ -117,7 +117,7 @@ index fa2a473..5836a45 100644
 +			v.modelName = u->model.name.toStdString();
 +			v.backdropName = u->backdrop.name.toStdString();
 +			v.patternName = u->pattern.name.toStdString();
-+			v.rarityPermille = u->model.rarityPermille;
++			v.rarityPermille = u->model.rarityPermille();
 +			if (u->starsForResale > 0) {
 +				v.starsPrice = static_cast<int64_t>(u->starsForResale);
 +			} else if (u->value && u->value->averagePrice > 0) {

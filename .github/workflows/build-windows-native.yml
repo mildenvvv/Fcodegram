@@ -84,6 +84,7 @@ jobs:
           python "$PWD\fcodegram\windows-native\apply.py" "C:\fc_build\tdesktop"
 
       - name: Restore prepared Windows libraries cache
+        id: deps-cache
         uses: actions/cache/restore@v4
         with:
           path: |
@@ -100,8 +101,8 @@ jobs:
         run: |
           call tdesktop\Telegram\build\prepare\win.bat silent
 
-      - name: Save prepared Windows libraries cache (always)
-        if: always()
+      - name: Save prepared Windows libraries cache (only on miss)
+        if: always() && steps.deps-cache.outputs.cache-matched-key == ''
         uses: actions/cache/save@v4
         continue-on-error: true
         with:

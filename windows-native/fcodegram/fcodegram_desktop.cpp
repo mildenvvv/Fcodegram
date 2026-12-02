@@ -18,7 +18,7 @@
 #include "styles/style_menu_icons.h"
 #include "styles/style_settings.h"
 #include "styles/style_widgets.h"
-#include "ui/boxes/generic_box.h"
+#include "ui/layers/generic_box.h"
 #include "ui/painter.h"
 #include "ui/vertical_list.h"
 #include "ui/widgets/buttons.h"
@@ -28,10 +28,12 @@
 #include "ui/wrap/vertical_layout.h"
 #include "window/window_session_controller.h"
 
-#include <QApplication>
-#include <QClipboard>
-#include <QDateTime>
-#include <QPainterPath>
+#include <QtCore/QDateTime>
+#include <QtGui/QClipboard>
+#include <QtGui/QCursor>
+#include <QtGui/QPainterPath>
+#include <QtGui/QPen>
+#include <QtWidgets/QApplication>
 #include <deque>
 #include <mutex>
 #include <unordered_map>
@@ -240,7 +242,7 @@ void AddShadowBanMessageAction(
 		not_null<Ui::PopupMenu*> menu,
 		not_null<HistoryItem*> item) {
 	const auto author = item->from();
-	if (!author || !(author->isUser() || author->isBroadcast())) {
+	if (!(author->isUser() || author->isBroadcast())) {
 		return;
 	}
 	if (const auto user = author->asUser(); user && user->isSelf()) {
@@ -303,7 +305,7 @@ void ShowDmEditsHistoryBox(not_null<Window::SessionController*> controller) {
 		} else {
 			for (const auto &rec : records) {
 				const auto dt = QDateTime::fromSecsSinceEpoch(rec.editedAt)
-					.toString(u"dd.MM HH:mm:ss"_q);
+					.toString(QStringLiteral("dd.MM HH:mm:ss"));
 				const auto summary = QString::fromUtf8("%1 · %2\nБыло: %3")
 					.arg(rec.peerName, dt, rec.oldText);
 				box->addRow(object_ptr<Ui::FlatLabel>(
