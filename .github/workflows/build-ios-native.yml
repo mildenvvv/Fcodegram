@@ -60,6 +60,7 @@ jobs:
       - name: Apply Fcodegram Swift modules, patches & airplane icon
         run: |
           python3 fcodegram/ios-native/apply.py Telegram-iOS
+          printf '\nbuild --host_macos_minimum_os=15.0\nbuild --macos_minimum_os=15.0\n' >> Telegram-iOS/.bazelrc
 
       - name: Fix WebRTC Abseil nullability macros for Xcode 26.3 Clang
         run: |
