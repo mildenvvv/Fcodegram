@@ -108,7 +108,7 @@ index 7dcf0dc0..c7c32325 100644
          
 +        if FcodegramStore.shared.showPeerIdAndRegDate {
 +            let rawUid = user.id.id._internalGetInt64Value()
-+            let dcVal: Int32? = (user.profileImageRepresentations.first?.resource as? CloudPeerPhotoSizeMediaResource)?.datacenterId
++            let dcVal: Int? = (user.profileImageRepresentations.first?.resource as? CloudPeerPhotoSizeMediaResource)?.datacenterId
 +                ?? (user.profileImageRepresentations.first?.resource as? CloudPhotoSizeMediaResource)?.datacenterId
 +            let dcStr = dcVal.map { "DC\($0)" } ?? "DC?"
 +            let regStr = FcodegramStore.estimateRegistrationDate(userId: rawUid)

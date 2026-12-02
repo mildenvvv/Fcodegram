@@ -73,7 +73,7 @@ index 5244f7b5..517ffdce 100644
 +        let resolvedIds = transaction.messageIdsForGlobalIds(ids)
 +        var preservedGlobalIds = Set<Int32>()
 +        for msgId in resolvedIds {
-+            if let message = transaction.getMessage(msgId), let globalId = message.globallyUniqueId {
++            if let message = transaction.getMessage(msgId) {
 +                let kind: FcodegramChatKind
 +                if msgId.peerId.namespace == Namespaces.Peer.CloudUser {
 +                    kind = .privateDM
@@ -84,7 +84,7 @@ index 5244f7b5..517ffdce 100644
 +                }
 +                if FcodegramStore.shared.shouldSaveDeleted(kind: kind, messageTimestamp: message.timestamp, nowTimestamp: nowTs) {
 +                    FcodegramStore.shared.markDeleted(peerId: msgId.peerId.toInt64(), messageId: msgId.id, deletedAt: nowTs)
-+                    preservedGlobalIds.insert(globalId)
++                    preservedGlobalIds.insert(msgId.id)
 +                }
 +            }
 +        }

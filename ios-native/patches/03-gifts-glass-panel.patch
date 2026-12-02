@@ -78,7 +78,7 @@ index 08011565..01ffc779 100644
 +        }
 +        func giftPrice(_ item: ProfileGiftsContext.State.StarGift) -> Int64 {
 +            switch item.gift {
-+            case let .unique(u): return u.resellStars ?? u.valueUsdAmount ?? 0
++            case let .unique(u): return u.valueUsdAmount ?? u.valueAmount ?? 0
 +            case let .generic(g): return g.price
 +            }
 +        }
