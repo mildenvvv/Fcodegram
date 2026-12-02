@@ -191,8 +191,8 @@ jobs:
           ls -lh artifacts/
           mv artifacts/Telegram.ipa artifacts/Fcodegram-iOS-Native.ipa
 
-      - name: Save Bazel disk cache (always)
-        if: always()
+      - name: Save Bazel disk cache (only on miss)
+        if: always() && steps.bazel-cache.outputs.cache-matched-key == ''
         uses: actions/cache/save@v4
         continue-on-error: true
         with:
