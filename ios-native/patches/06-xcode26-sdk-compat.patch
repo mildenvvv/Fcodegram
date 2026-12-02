@@ -1,0 +1,76 @@
+diff --git a/submodules/DebugSettingsUI/Sources/SimPlanStatusCheck.swift b/submodules/DebugSettingsUI/Sources/SimPlanStatusCheck.swift
+index b124d176..93b078cb 100644
+--- a/submodules/DebugSettingsUI/Sources/SimPlanStatusCheck.swift
++++ b/submodules/DebugSettingsUI/Sources/SimPlanStatusCheck.swift
+@@ -73,6 +73,7 @@ private func errorDescription(_ error: Error) -> String {
+     return "\(error.domain) \(error.code): \(error.localizedDescription)"
+ }
+ 
++#if false
+ @available(iOS 27.0, *)
+ private func authorizationName(_ value: CTCellularPlanStatusAuthorization) -> String {
+     switch value {
+@@ -175,6 +176,7 @@ private func runSimPlanStatusCheck(phoneNumber: String) async -> SimPlanStatusCh
+     ]
+     return SimPlanStatusCheckReport(verdict: verdict, details: details)
+ }
++#endif
+ 
+ private func presentSimPlanStatusResult(context: AccountContext, phoneNumber: String, report: SimPlanStatusCheckReport, present: @escaping (ViewController) -> Void) {
+     Logger.shared.log("SimPlanCheck", ([report.verdict] + report.details).joined(separator: " | "))
+@@ -200,13 +202,8 @@ private func presentSimPlanStatusResult(context: AccountContext, phoneNumber: St
+ }
+ 
+ private func runSimPlanStatusCheckAndPresent(context: AccountContext, phoneNumber: String, present: @escaping (ViewController) -> Void) {
+-    guard #available(iOS 27.0, *) else {
+-        return
+-    }
+-    Task { @MainActor in
+-        let report = await runSimPlanStatusCheck(phoneNumber: phoneNumber)
+-        presentSimPlanStatusResult(context: context, phoneNumber: phoneNumber, report: report, present: present)
+-    }
++    let report = SimPlanStatusCheckReport(verdict: "UNAVAILABLE: Built with iOS 26 SDK.", details: [])
++    presentSimPlanStatusResult(context: context, phoneNumber: phoneNumber, report: report, present: present)
+ }
+ 
+ private func presentSimPlanOtherNumberInput(context: AccountContext, present: @escaping (ViewController) -> Void) {
+diff --git a/submodules/Display/Source/ReservedArea.swift b/submodules/Display/Source/ReservedArea.swift
+index 91e01034..cb657b92 100644
+--- a/submodules/Display/Source/ReservedArea.swift
++++ b/submodules/Display/Source/ReservedArea.swift
+@@ -164,15 +164,7 @@ var iPhoneDuoSystemReportIsSettled: Bool {
+ /// The frames of the occlusion regions the system reports as active in `view` (iPhone Duo's status corner and its
+ /// camera), in the view's coordinates. Empty before iOS 27.1.
+ func activeOcclusionFrames(in view: UIView) -> [CGRect] {
+-    #if targetEnvironment(macCatalyst)
+-    // Catalyst: UIView.reservedRegions(kind:) (iOS 27.1) is absent from the Catalyst SDK and a Mac has no status corner.
+     return []
+-    #else
+-    if #available(iOS 27.1, *) {
+-        return view.reservedRegions(kind: .occlusion).filter(\.isActive).map(\.frame)
+-    }
+-    return []
+-    #endif
+ }
+ 
+ /// iPhone Duo (iPhone19,4): a window's status corner block and safe insets, at the size the system gives them.
+diff --git a/submodules/Display/Source/WindowContent.swift b/submodules/Display/Source/WindowContent.swift
+index 5a57b411..b341fa27 100644
+--- a/submodules/Display/Source/WindowContent.swift
++++ b/submodules/Display/Source/WindowContent.swift
+@@ -427,15 +427,7 @@ public final class WindowHostView {
+     /// Multi-display devices only: the fold while the system reports it active, in `eventView`
+     /// coordinates. Nil before iOS 27.1.
+     fileprivate var activeDivision: CGRect? {
+-        #if targetEnvironment(macCatalyst)
+-        // Catalyst: UIView.reservedRegions(kind:) (iOS 27.1) is absent from the Catalyst SDK and a Mac has no fold.
+         return nil
+-        #else
+-        if #available(iOS 27.1, *) {
+-            return self.eventView.reservedRegions(kind: .division).first(where: \.isActive)?.frame
+-        }
+-        return nil
+-        #endif
+     }
+     
+     /// Multi-display devices only: the occlusion regions the system reports as active (the status corner block and
