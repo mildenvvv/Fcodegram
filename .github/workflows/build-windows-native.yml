@@ -42,8 +42,28 @@ jobs:
         shell: pwsh
         run: |
           git config --system core.longpaths true
-          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue "C:\Android"
-          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue "C:\hostedtoolcache\windows\CodeQL"
+          $reclaim = @(
+            "C:\Android",
+            "C:\hostedtoolcache\windows\CodeQL",
+            "C:\hostedtoolcache\windows\go",
+            "C:\hostedtoolcache\windows\Ruby",
+            "C:\hostedtoolcache\windows\Java_Temurin-Hotspot_jdk",
+            "C:\hostedtoolcache\windows\stack",
+            "C:\Program Files\dotnet",
+            "C:\Program Files\Microsoft SDKs\Azure",
+            "C:\Program Files\PostgreSQL",
+            "C:\Program Files\MySQL",
+            "C:\Program Files\MongoDB",
+            "C:\SeleniumWebDrivers",
+            "C:\vcpkg",
+            "C:\Strawberry",
+            "C:\msys64",
+            "C:\ghcup",
+            "C:\cabal"
+          )
+          foreach ($d in $reclaim) {
+            if (Test-Path $d) { Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $d }
+          }
           Get-PSDrive C
 
       - name: Clone pinned AyuGramDesktop upstream
@@ -89,6 +109,22 @@ jobs:
             C:\fc_build\Libraries
             C:\fc_build\ThirdParty
           key: win64-fc-deps-${{ hashFiles('fcodegram/windows-native/upstream.json', 'fcodegram/windows-native/patches/05-fix-msys2-diffutils.patch') }}-${{ github.run_id }}
+
+      - name: Free intermediate build trees before Release compile
+        shell: pwsh
+        run: |
+          $prune = @(
+            "C:\fc_build\Libraries\win64\qt_5.15.19",
+            "C:\fc_build\Libraries\win64\tg_owt\out\Debug",
+            "C:\fc_build\Libraries\win64\tg_angle\out\Debug",
+            "C:\fc_build\Libraries\win64\tde2e\out\Debug",
+            "C:\fc_build\ThirdParty\msys64",
+            "C:\fc_build\ThirdParty\rust"
+          )
+          foreach ($d in $prune) {
+            if (Test-Path $d) { Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $d }
+          }
+          Get-PSDrive C
 
       - name: Configure & Build Fcodegram.exe (Release x64)
         shell: cmd
