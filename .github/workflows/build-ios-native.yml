@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       bundle_id:
-        description: 'Bundle ID for sideloading'
+        description: 'Bundle ID (default matches fake-codesigning; Sideloadly re-signs on install)'
         required: false
-        default: 'com.fcodegram.ios'
+        default: 'ph.telegra.Telegraph'
 
 jobs:
   build-ios-native:
@@ -65,7 +65,7 @@ jobs:
         env:
           TG_API_ID: ${{ secrets.TG_API_ID }}
           TG_API_HASH: ${{ secrets.TG_API_HASH }}
-          BUNDLE_ID: ${{ github.event.inputs.bundle_id || 'com.fcodegram.ios' }}
+          BUNDLE_ID: ${{ github.event.inputs.bundle_id || 'ph.telegra.Telegraph' }}
         run: |
           python3 - <<'PY'
           import json, os
@@ -73,7 +73,7 @@ jobs:
               "bundle_id": os.environ["BUNDLE_ID"],
               "api_id": os.environ["TG_API_ID"],
               "api_hash": os.environ["TG_API_HASH"],
-              "team_id": "FCODEGRAM0",
+              "team_id": "C67CF9S4VU",
               "app_center_id": "0",
               "is_internal_build": "false",
               "is_appstore_build": "false",
@@ -109,7 +109,6 @@ jobs:
             --buildNumber="${{ github.run_number }}" \
             --configuration=release_arm64 \
             --disableExtensions \
-            --disableProvisioningProfiles \
             --outputBuildArtifactsPath="$PWD/artifacts"
           ls -lh artifacts/
           mv artifacts/Telegram.ipa artifacts/Fcodegram-iOS-Native.ipa
