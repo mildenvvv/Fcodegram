@@ -74,3 +74,15 @@ index 5a57b411..b341fa27 100644
      }
      
      /// Multi-display devices only: the occlusion regions the system reports as active (the status corner block and
+diff --git a/submodules/TelegramUI/Components/RichTextEditor/BUILD b/submodules/TelegramUI/Components/RichTextEditor/BUILD
+index 89130b9f..ee5706b4 100644
+--- a/submodules/TelegramUI/Components/RichTextEditor/BUILD
++++ b/submodules/TelegramUI/Components/RichTextEditor/BUILD
+@@ -194,6 +194,7 @@ swift_library(
+     ], allow_empty = False),
+     copts = [
+         "-warnings-as-errors",
++        "-Onone",
+     ],
+     deps = [
+         ":RichTextEditorCore",
