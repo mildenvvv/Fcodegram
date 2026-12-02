@@ -2,8 +2,6 @@ name: Build Fcodegram v2.0 (iOS + Windows Desktop)
 
 on:
   workflow_dispatch:
-  push:
-    branches: [ main ]
 
 jobs:
   build-ios-dylib:
