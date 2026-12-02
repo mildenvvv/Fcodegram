@@ -97,7 +97,7 @@ jobs:
           TG_API_ID: ${{ secrets.TG_API_ID }}
           TG_API_HASH: ${{ secrets.TG_API_HASH }}
         run: |
-          call configure.bat x64 -D TDESKTOP_API_ID=%TG_API_ID% -D TDESKTOP_API_HASH=%TG_API_HASH%
+          call configure.bat x64 -Tv145 -D TDESKTOP_API_ID=%TG_API_ID% -D TDESKTOP_API_HASH=%TG_API_HASH%
           cmake --build ..\out --config Release --target Telegram -- /m
 
       - name: Package portable Fcodegram-Windows-x64.zip
