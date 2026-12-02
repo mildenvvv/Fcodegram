@@ -61,6 +61,26 @@ jobs:
         run: |
           python3 fcodegram/ios-native/apply.py Telegram-iOS
 
+      - name: Fix WebRTC Abseil nullability macros for Xcode 26.3 Clang
+        run: |
+          python3 - <<'PY'
+          import os
+          p = "Telegram-iOS/third-party/webrtc/absl/absl/base/nullability.h"
+          if os.path.exists(p):
+              txt = open(p, "r", encoding="utf-8").read()
+              orig = txt
+              txt = txt.replace("#define absl_nonnull _Nonnull", "#define absl_nonnull")
+              txt = txt.replace("#define absl_nullable _Nullable", "#define absl_nullable")
+              txt = txt.replace("#define absl_nullability_unknown _Null_unspecified", "#define absl_nullability_unknown")
+              if txt != orig:
+                  open(p, "w", encoding="utf-8").write(txt)
+                  print("Patched Abseil nullability macros in", p)
+              else:
+                  print("No exact macro matches in", p)
+          else:
+              print("Not found:", p)
+          PY
+
       - name: Refresh expired fake-codesigning profiles (2030)
         run: |
           python3 - <<'PY'
@@ -126,12 +146,14 @@ jobs:
               json.dump(cfg, f, indent=2)
           PY
 
-      - name: Cache Bazel disk cache
-        uses: actions/cache@v4
+      - name: Restore Bazel disk cache
+        id: bazel-cache
+        uses: actions/cache/restore@v4
         with:
           path: ~/telegram-bazel-cache
-          key: macos15-fc-bazel-${{ hashFiles('fcodegram/ios-native/upstream.json') }}
+          key: macos15-fc-bazel-${{ hashFiles('fcodegram/ios-native/upstream.json') }}-${{ github.run_id }}
           restore-keys: |
+            macos15-fc-bazel-${{ hashFiles('fcodegram/ios-native/upstream.json') }}-
             macos15-fc-bazel-
 
       - name: Build Fcodegram.ipa (release_arm64, Sideloadly-friendly)
@@ -151,6 +173,14 @@ jobs:
             --outputBuildArtifactsPath="$PWD/artifacts"
           ls -lh artifacts/
           mv artifacts/Telegram.ipa artifacts/Fcodegram-iOS-Native.ipa
+
+      - name: Save Bazel disk cache (always)
+        if: always()
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: ~/telegram-bazel-cache
+          key: macos15-fc-bazel-${{ hashFiles('fcodegram/ios-native/upstream.json') }}-${{ github.run_id }}
 
       - name: Upload Fcodegram-iOS-Native.ipa
         uses: actions/upload-artifact@v4
