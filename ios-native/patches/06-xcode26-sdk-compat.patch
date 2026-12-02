@@ -105,3 +105,17 @@ index 89130b9f..ee5706b4 100644
      ],
      deps = [
          ":RichTextEditorCore",
+diff --git a/submodules/TelegramUI/Components/ChatMediaEditorScreen/Sources/ChatMediaEditorScreenCover.swift b/submodules/TelegramUI/Components/ChatMediaEditorScreen/Sources/ChatMediaEditorScreenCover.swift
+index 4b64c12a..910c3e7d 100644
+--- a/submodules/TelegramUI/Components/ChatMediaEditorScreen/Sources/ChatMediaEditorScreenCover.swift
++++ b/submodules/TelegramUI/Components/ChatMediaEditorScreen/Sources/ChatMediaEditorScreenCover.swift
+@@ -151,7 +151,8 @@ extension ChatMediaEditorScreen.Node {
+     }
+ 
+     private func clampedCoverPosition(_ position: Double) -> Double {
+-        let duration = self.playerState?.tracks.first(where: { $0.id == 0 })?.duration ?? self.subject.duration
++        let trackDuration: Double? = self.playerState.flatMap { $0.tracks.first(where: { $0.id == 0 })?.duration }
++        let duration: Double = trackDuration ?? self.subject.duration
+         return chatMediaEditorCoverClampedPosition(position, trimRange: self.mediaEditor.values.videoTrimRange, duration: duration)
+     }
+ 

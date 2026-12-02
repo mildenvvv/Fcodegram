@@ -78,7 +78,7 @@ jobs:
         shell: cmd
         working-directory: C:\fc_build
         run: |
-          call tdesktop\Telegram\build\prepare\win.bat
+          call tdesktop\Telegram\build\prepare\win.bat silent
 
       - name: Save prepared Windows libraries cache (always)
         if: always()
