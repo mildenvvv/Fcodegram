@@ -130,4 +130,17 @@ index 8e12a3b4..71c9d4e5 100644
      ],
      deps = [
          "//submodules/AsyncDisplayKit",
+diff --git a/submodules/TelegramCallsUI/BUILD b/submodules/TelegramCallsUI/BUILD
+index 1a2b3c4d..5e6f7a8b 100644
+--- a/submodules/TelegramCallsUI/BUILD
++++ b/submodules/TelegramCallsUI/BUILD
+@@ -55,7 +55,7 @@ swift_library(
+     # launch, and not on the simulator, whose SDK has no such framework to link against.
+     linkopts = select({
+         "@build_bazel_apple_support//constraints:simulator": [],
+-        "//conditions:default": ["-Wl,-weak_framework,ScreenCaptureKit"],
++        "//conditions:default": [],
+     }),
+     data = [
+         ":TelegramCallsUIBundle",
  
