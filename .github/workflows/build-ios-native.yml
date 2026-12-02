@@ -80,8 +80,8 @@ jobs:
               "appstore_id": "0",
               "app_specific_url_scheme": "fcodegram",
               "premium_iap_product_id": "org.fcodegram.premium",
-              "enable_siri": "false",
-              "enable_icloud": "false",
+              "enable_siri": False,
+              "enable_icloud": False,
           }
           with open("Telegram-iOS/fcodegram-config.json", "w") as f:
               json.dump(cfg, f, indent=2)
